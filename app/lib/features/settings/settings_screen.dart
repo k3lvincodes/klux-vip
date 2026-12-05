@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kenick_vip/providers/auth_provider.dart';
-import 'package:kenick_vip/providers/theme_provider.dart';
 import 'package:kenick_vip/services/device_biometrics_service.dart';
 import 'package:kenick_vip/utils/custom_toast.dart';
 import 'package:local_auth/local_auth.dart';
@@ -275,8 +274,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Card(
             child: Column(
               children: [
-                _buildThemeSelector(),
-                const Divider(height: 1, indent: 56),
                 _buildSwitchTile(
                   title: 'Push Notifications',
                   icon: Icons.notifications_outlined,
@@ -416,30 +413,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               letterSpacing: 0.8,
             ),
       ),
-    );
-  }
-
-  Widget _buildThemeSelector() {
-    return Consumer<ThemeProvider>(
-      builder: (context, themeProvider, child) {
-        return ListTile(
-          leading: const Icon(Icons.dark_mode_outlined),
-          title: const Text('Appearance'),
-          trailing: DropdownButton<ThemeMode>(
-            value: themeProvider.themeMode,
-            underline: const SizedBox(),
-            icon: const Icon(Icons.keyboard_arrow_down),
-            items: const [
-              DropdownMenuItem(value: ThemeMode.system, child: Text('System')),
-              DropdownMenuItem(value: ThemeMode.light, child: Text('Light')),
-              DropdownMenuItem(value: ThemeMode.dark, child: Text('Dark')),
-            ],
-            onChanged: (ThemeMode? newValue) {
-              if (newValue != null) themeProvider.setThemeMode(newValue);
-            },
-          ),
-        );
-      },
     );
   }
 
