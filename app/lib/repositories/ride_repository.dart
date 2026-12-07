@@ -37,6 +37,16 @@ class RideRepository {
 
       final requestId = response['id'] as String;
 
+      // Trigger booking confirmation (mandatory email + SMS if enabled in settings).
+      try {
+        await _supabase.functions.invoke(
+          'booking-confirmation',
+          body: {'ride_request_id': requestId},
+        );
+      } catch (_) {
+        // Best-effort invocation; DB webhook fallback handles retries idempotently.
+      }
+
       if (type == 'instant') {
         try {
           await _supabase.functions.invoke(

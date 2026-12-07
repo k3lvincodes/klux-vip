@@ -49,7 +49,7 @@ async function sendEmail(to: string, subject: string, html: string): Promise<boo
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        from: 'Klux VIP <noreply@kluxvip.com>',
+        from: 'Kenick VIP <noreply@kluxvip.com>',
         to: [to],
         subject,
         html,
@@ -69,7 +69,7 @@ async function sendEmail(to: string, subject: string, html: string): Promise<boo
 function buildEmailContent(status: string, rejectionReason: string | null): { subject: string; html: string } {
   if (status === 'approved') {
     return {
-      subject: 'Identity Verification Approved - Klux VIP',
+      subject: 'Identity Verification Approved - Kenick VIP',
       html: `<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"></head>
@@ -77,7 +77,7 @@ function buildEmailContent(status: string, rejectionReason: string | null): { su
   <table role="presentation" style="width: 100%; max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden;">
     <tr>
       <td style="padding: 40px 32px 24px; text-align: center; background: linear-gradient(135deg, #d4a853, #f5d78e);">
-        <h1 style="color: #1a1a1a; font-size: 28px; margin: 0;">Klux VIP</h1>
+        <h1 style="color: #1a1a1a; font-size: 28px; margin: 0;">Kenick VIP</h1>
       </td>
     </tr>
     <tr>
@@ -89,8 +89,8 @@ function buildEmailContent(status: string, rejectionReason: string | null): { su
         </div>
         <h2 style="color: #22c55e; font-size: 22px; text-align: center; margin: 0 0 16px;">Verification Approved</h2>
         <p style="color: #4a4a4a; font-size: 15px; line-height: 1.6; margin: 0 0 16px;">Your identity verification has been approved!</p>
-        <p style="color: #4a4a4a; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">You can now complete your vehicle registration and start driving with Klux VIP.</p>
-        <p style="color: #888888; font-size: 13px; line-height: 1.5; margin: 0;">Safe driving,<br>The Klux VIP Team</p>
+        <p style="color: #4a4a4a; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">You can now complete your vehicle registration and start driving with Kenick VIP.</p>
+        <p style="color: #888888; font-size: 13px; line-height: 1.5; margin: 0;">Safe driving,<br>The Kenick VIP Team</p>
       </td>
     </tr>
   </table>
@@ -100,7 +100,7 @@ function buildEmailContent(status: string, rejectionReason: string | null): { su
   }
 
   return {
-    subject: 'Identity Verification Declined - Klux VIP',
+    subject: 'Identity Verification Declined - Kenick VIP',
     html: `<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"></head>
@@ -108,7 +108,7 @@ function buildEmailContent(status: string, rejectionReason: string | null): { su
   <table role="presentation" style="width: 100%; max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden;">
     <tr>
       <td style="padding: 40px 32px 24px; text-align: center; background: linear-gradient(135deg, #d4a853, #f5d78e);">
-        <h1 style="color: #1a1a1a; font-size: 28px; margin: 0;">Klux VIP</h1>
+        <h1 style="color: #1a1a1a; font-size: 28px; margin: 0;">Kenick VIP</h1>
       </td>
     </tr>
     <tr>
@@ -121,8 +121,8 @@ function buildEmailContent(status: string, rejectionReason: string | null): { su
         <h2 style="color: #ef4444; font-size: 22px; text-align: center; margin: 0 0 16px;">Verification Declined</h2>
         <p style="color: #4a4a4a; font-size: 15px; line-height: 1.6; margin: 0 0 16px;">Your identity verification was not approved.</p>
         ${rejectionReason ? `<p style="color: #4a4a4a; font-size: 15px; line-height: 1.6; margin: 0 0 16px;">Reason: <strong style="color: #ef4444;">${rejectionReason}</strong></p>` : ''}
-        <p style="color: #4a4a4a; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">Please open the Klux VIP app and try again with a clear photo of your ID and face in good lighting.</p>
-        <p style="color: #888888; font-size: 13px; line-height: 1.5; margin: 0;">Best regards,<br>The Klux VIP Team</p>
+        <p style="color: #4a4a4a; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">Please open the Kenick VIP app and try again with a clear photo of your ID and face in good lighting.</p>
+        <p style="color: #888888; font-size: 13px; line-height: 1.5; margin: 0;">Best regards,<br>The Kenick VIP Team</p>
       </td>
     </tr>
   </table>

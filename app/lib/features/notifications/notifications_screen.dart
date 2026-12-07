@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:kenick_vip/theme/app_colors.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
@@ -25,10 +26,34 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   Future<void> _loadPreferences() async {
     final prefs = await SharedPreferences.getInstance();
+    var pushRide = prefs.getBool('pref_push_ride_status') ?? false;
+    var pushPersonalized = prefs.getBool('pref_push_personalized') ?? true;
+    var smsRide = prefs.getBool('pref_sms_ride_status') ?? true;
+
+    try {
+      final user = Supabase.instance.client.auth.currentUser;
+      if (user != null) {
+        final profile = await Supabase.instance.client
+            .from('profiles')
+            .select('sms_notifications_enabled, push_ride_status_enabled, push_personalized_enabled')
+            .eq('id', user.id)
+            .maybeSingle();
+        if (profile != null) {
+          smsRide = (profile['sms_notifications_enabled'] as bool?) ?? smsRide;
+          pushRide = (profile['push_ride_status_enabled'] as bool?) ?? pushRide;
+          pushPersonalized = (profile['push_personalized_enabled'] as bool?) ?? pushPersonalized;
+          await prefs.setBool('pref_sms_ride_status', smsRide);
+          await prefs.setBool('pref_push_ride_status', pushRide);
+          await prefs.setBool('pref_push_personalized', pushPersonalized);
+        }
+      }
+    } catch (_) {}
+
+    if (!mounted) return;
     setState(() {
-      _pushRideStatus = prefs.getBool('pref_push_ride_status') ?? false;
-      _pushPersonalizedUpdates = prefs.getBool('pref_push_personalized') ?? true;
-      _smsRideStatus = prefs.getBool('pref_sms_ride_status') ?? true;
+      _pushRideStatus = pushRide;
+      _pushPersonalizedUpdates = pushPersonalized;
+      _smsRideStatus = smsRide;
       _isLoading = false;
     });
   }
@@ -36,6 +61,24 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Future<void> _updatePref(String key, bool value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(key, value);
+
+    final columnMap = <String, String>{
+      'pref_sms_ride_status': 'sms_notifications_enabled',
+      'pref_push_ride_status': 'push_ride_status_enabled',
+      'pref_push_personalized': 'push_personalized_enabled',
+    };
+    final column = columnMap[key];
+    if (column != null) {
+      try {
+        final user = Supabase.instance.client.auth.currentUser;
+        if (user != null) {
+          await Supabase.instance.client
+              .from('profiles')
+              .update({column: value})
+              .eq('id', user.id);
+        }
+      } catch (_) {}
+    }
   }
 
   Widget _buildToggleRow({

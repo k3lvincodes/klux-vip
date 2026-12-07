@@ -72,12 +72,12 @@ function wrapHtml(title: string, bodyHtml: string): string {
 <body>
 <div class="container">
   <div class="header">
-    <p class="logo">KLUX VIP</p>
+    <p class="logo">Kenick VIP</p>
     <p class="tagline">LUXURY GROUND TRANSPORTATION</p>
   </div>
   <div class="content">${bodyHtml}</div>
   <div class="footer">
-    <p class="footer-text">&copy; ${new Date().getFullYear()} KLUX VIP Transportation. All rights reserved.<br>
+    <p class="footer-text">&copy; ${new Date().getFullYear()} Kenick VIP Transportation. All rights reserved.<br>
     <a href="https://kluxvip.com" class="footer-link">kluxvip.com</a></p>
   </div>
 </div>

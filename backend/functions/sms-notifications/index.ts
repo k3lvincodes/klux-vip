@@ -37,18 +37,18 @@ function buildSmsBody(type: SmsRequest['type'], data: SmsData): string {
   switch (type) {
     case 'booking_confirmation':
       return [
-        'KLUX VIP - Booking Confirmed!',
+        'Kenick VIP - Booking Confirmed!',
         `Confirmation: ${data.booking_confirmation}`,
         `Pickup: ${data.pickup_address}`,
         `Dropoff: ${data.dropoff_address}`,
         `Date: ${data.trip_date} at ${data.trip_time}`,
         `Total: $${data.total_amount}`,
-        'Thank you for booking with KLUX VIP!',
+        'Thank you for booking with Kenick VIP!',
       ].join('\n')
 
     case 'payment_receipt':
       return [
-        'KLUX VIP - Payment Receipt',
+        'Kenick VIP - Payment Receipt',
         `Invoice: ${data.invoice_number}`,
         `Amount: $${data.total_amount}`,
         'Status: PAID',
@@ -59,7 +59,7 @@ function buildSmsBody(type: SmsRequest['type'], data: SmsData): string {
 
     case 'admin_new_booking':
       return [
-        'KLUX VIP - New Booking Alert',
+        'Kenick VIP - New Booking Alert',
         `Customer: ${data.customer_name}`,
         `Pickup: ${data.pickup_address}`,
         `Dropoff: ${data.dropoff_address}`,
@@ -70,7 +70,7 @@ function buildSmsBody(type: SmsRequest['type'], data: SmsData): string {
 
     case 'admin_payment':
       return [
-        'KLUX VIP - Payment Received',
+        'Kenick VIP - Payment Received',
         `Customer: ${data.customer_name}`,
         `Invoice: ${data.invoice_number}`,
         `Amount: $${data.total_amount}`,
@@ -79,7 +79,7 @@ function buildSmsBody(type: SmsRequest['type'], data: SmsData): string {
 
     case 'driver_assigned':
       return [
-        'KLUX VIP - Your chauffeur is on the way!',
+        'Kenick VIP - Your chauffeur is on the way!',
         `Driver: ${data.driver_name}`,
         `ETA: ${data.eta}`,
         `Pickup: ${data.pickup_address}`,
