@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -12,10 +12,8 @@ import {
   FileText,
   Info,
   LogOut,
-  MapPin,
   Plane,
   Plus,
-  Search,
   ShieldCheck,
   User as UserIcon,
   Users,
@@ -24,7 +22,8 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
-import { searchPlaces, type LocationSuggestion } from '../services/locationService';
+import LocationAutocompleteInput from '../components/LocationAutocompleteInput';
+import type { LocationSuggestion } from '../services/locationService';
 import { extractAirportCode, isAirportAddress } from '../services/airportDetection';
 import {
   EXPERIENCE_CATEGORIES,
@@ -88,9 +87,6 @@ export default function BookingAppPage() {
   const [dropoffQuery, setDropoffQuery] = useState('');
   const [pickupLocation, setPickupLocation] = useState<LocationSuggestion | null>(null);
   const [dropoffLocation, setDropoffLocation] = useState<LocationSuggestion | null>(null);
-  const [pickupResults, setPickupResults] = useState<LocationSuggestion[]>([]);
-  const [dropoffResults, setDropoffResults] = useState<LocationSuggestion[]>([]);
-  const [activeSearchField, setActiveSearchField] = useState<'pickup' | 'dropoff' | null>(null);
 
   const todayIso = new Date().toISOString().slice(0, 10);
   const [rideDate, setRideDate] = useState(todayIso);
@@ -128,8 +124,6 @@ export default function BookingAppPage() {
   const [submitting, setSubmitting] = useState(false);
   const [confirmedRideId, setConfirmedRideId] = useState<string | null>(null);
 
-  const searchTimerRef = useRef<number | null>(null);
-
   useEffect(() => {
     getMinTipPercentage().then((minPct) => {
       setMinTipPercent(minPct);
@@ -145,30 +139,6 @@ export default function BookingAppPage() {
         .finally(() => setLoadingFleet(false));
     }
   }, [step, fleetCars.length]);
-
-  const handleLocationInput = (field: 'pickup' | 'dropoff', value: string) => {
-    if (field === 'pickup') {
-      setPickupQuery(value);
-      setPickupLocation(null);
-    } else {
-      setDropoffQuery(value);
-      setDropoffLocation(null);
-    }
-    setActiveSearchField(field);
-
-    if (searchTimerRef.current) window.clearTimeout(searchTimerRef.current);
-    if (!value.trim()) {
-      if (field === 'pickup') setPickupResults([]);
-      else setDropoffResults([]);
-      return;
-    }
-
-    searchTimerRef.current = window.setTimeout(async () => {
-      const res = await searchPlaces(value);
-      if (field === 'pickup') setPickupResults(res);
-      else setDropoffResults(res);
-    }, 220);
-  };
 
   const baseFare = useMemo(() => {
     if (rideType === 'By-the-hour') {
@@ -494,84 +464,43 @@ export default function BookingAppPage() {
               </button>
 
               <div className="kw-card" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-                <div className="kw-field-group" style={{ position: 'relative' }}>
-                  <label className="kw-field-label">Pickup location</label>
-                  <div className="kw-underline-wrap">
-                    <Search size={16} style={{ color: 'var(--kw-gold)', marginRight: 8, flexShrink: 0 }} />
-                    <input
-                      className="kw-underline-input"
-                      type="text"
-                      placeholder="Enter pickup address or airport"
-                      value={pickupQuery}
-                      onFocus={() => setActiveSearchField('pickup')}
-                      onChange={(e) => handleLocationInput('pickup', e.target.value)}
-                    />
-                    {pickupQuery && (
-                      <button
-                        type="button"
-                        className="kw-clear-btn"
-                        onClick={() => {
-                          setPickupQuery('');
-                          setPickupLocation(null);
-                          setPickupResults([]);
-                        }}
-                      >
-                        <X size={16} />
-                      </button>
-                    )}
-                  </div>
-                  {activeSearchField === 'pickup' && pickupResults.length > 0 && (
-                    <LocationDropdown
-                      results={pickupResults}
-                      onSelect={(loc) => {
-                        setPickupLocation(loc);
-                        setPickupQuery(loc.placeName);
-                        setPickupResults([]);
-                        setActiveSearchField(null);
-                      }}
-                    />
-                  )}
-                </div>
+                <LocationAutocompleteInput
+                  label="Pickup location"
+                  placeholder="Enter pickup address or airport"
+                  value={pickupQuery}
+                  isPickup
+                  onChangeText={(text) => {
+                    setPickupQuery(text);
+                    setPickupLocation(null);
+                  }}
+                  onSelectLocation={(loc) => {
+                    setPickupLocation(loc);
+                    setPickupQuery(loc.placeName);
+                  }}
+                  onClear={() => {
+                    setPickupQuery('');
+                    setPickupLocation(null);
+                  }}
+                />
 
                 {rideType !== 'By-the-hour' && (
-                  <div className="kw-field-group" style={{ position: 'relative' }}>
-                    <label className="kw-field-label">Destination</label>
-                    <div className="kw-underline-wrap">
-                      <MapPin size={16} style={{ color: 'var(--kw-text-muted)', marginRight: 8, flexShrink: 0 }} />
-                      <input
-                        className="kw-underline-input"
-                        type="text"
-                        placeholder="Enter dropoff address or airport"
-                        value={dropoffQuery}
-                        onFocus={() => setActiveSearchField('dropoff')}
-                        onChange={(e) => handleLocationInput('dropoff', e.target.value)}
-                      />
-                      {dropoffQuery && (
-                        <button
-                          type="button"
-                          className="kw-clear-btn"
-                          onClick={() => {
-                            setDropoffQuery('');
-                            setDropoffLocation(null);
-                            setDropoffResults([]);
-                          }}
-                        >
-                          <X size={16} />
-                        </button>
-                      )}
-                    </div>
-                    {activeSearchField === 'dropoff' && dropoffResults.length > 0 && (
-                      <LocationDropdown
-                        results={dropoffResults}
-                        onSelect={(loc) => {
-                          setDropoffLocation(loc);
-                          setDropoffQuery(loc.placeName);
-                          setDropoffResults([]);
-                          setActiveSearchField(null);
-                        }}
-                      />
-                    )}
-                  </div>
+                  <LocationAutocompleteInput
+                    label="Destination"
+                    placeholder="Enter dropoff address or airport"
+                    value={dropoffQuery}
+                    onChangeText={(text) => {
+                      setDropoffQuery(text);
+                      setDropoffLocation(null);
+                    }}
+                    onSelectLocation={(loc) => {
+                      setDropoffLocation(loc);
+                      setDropoffQuery(loc.placeName);
+                    }}
+                    onClear={() => {
+                      setDropoffQuery('');
+                      setDropoffLocation(null);
+                    }}
+                  />
                 )}
 
                 {rideType === 'By-the-hour' && (
@@ -1627,58 +1556,6 @@ export default function BookingAppPage() {
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function LocationDropdown({
-  results,
-  onSelect,
-}: {
-  results: LocationSuggestion[];
-  onSelect: (loc: LocationSuggestion) => void;
-}) {
-  return (
-    <div
-      className="kw-card"
-      style={{
-        position: 'absolute',
-        left: 0,
-        right: 0,
-        top: '100%',
-        marginTop: 6,
-        padding: 6,
-        zIndex: 50,
-        maxHeight: 230,
-        overflowY: 'auto',
-        boxShadow: '0 14px 36px rgba(0,0,0,0.65)',
-      }}
-    >
-      {results.map((r) => (
-        <button
-          key={r.id}
-          type="button"
-          onClick={() => onSelect(r)}
-          style={{
-            width: '100%',
-            textAlign: 'left',
-            background: 'transparent',
-            border: 'none',
-            borderRadius: 12,
-            padding: '10px 12px',
-            color: '#fff',
-            cursor: 'pointer',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 2,
-          }}
-        >
-          <span style={{ fontSize: 14, fontWeight: 500 }}>{r.mainText}</span>
-          {r.secondaryText && (
-            <span style={{ fontSize: 12, color: 'var(--kw-text-muted)' }}>{r.secondaryText}</span>
-          )}
-        </button>
-      ))}
     </div>
   );
 }
