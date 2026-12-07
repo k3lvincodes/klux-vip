@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
@@ -79,14 +79,12 @@ export default function AuthPage() {
     <div className="kw-shell">
       <header className="kw-header">
         <div className="kw-header-inner">
-          <button
-            type="button"
-            className="kw-circle-btn"
-            onClick={() => navigate(-1)}
-            aria-label="Go back"
-          >
-            <ArrowLeft size={18} />
-          </button>
+          <img
+            src="/Kenick-logo-favicon.png"
+            alt="Kenick VIP"
+            onClick={() => navigate('/')}
+            style={{ width: 38, height: 38, borderRadius: 10, objectFit: 'cover', cursor: 'pointer' }}
+          />
           <h1 className="kw-title">
             {mode === 'signin'
               ? 'Sign in'
