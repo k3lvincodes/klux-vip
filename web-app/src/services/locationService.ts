@@ -15,6 +15,7 @@ const inflight = new Map<string, Promise<LocationSuggestion[]>>();
 let googleLoadPromise: Promise<boolean> | null = null;
 let googleAutocompleteService: any = null;
 let googleGeocoder: any = null;
+let googlePlacesUnavailable = false;
 
 function getGoogleApiKey(): string {
   const key = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined) || '';
@@ -22,41 +23,91 @@ function getGoogleApiKey(): string {
   return key.trim();
 }
 
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit = {},
+  timeoutMs = 4000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 function loadGooglePlacesSdk(): Promise<boolean> {
+  if (googlePlacesUnavailable) return Promise.resolve(false);
   const apiKey = getGoogleApiKey();
   if (!apiKey) return Promise.resolve(false);
 
   const w = window as any;
   if (w.google?.maps?.places?.AutocompleteService) {
-    if (!googleAutocompleteService) {
-      googleAutocompleteService = new w.google.maps.places.AutocompleteService();
+    try {
+      if (!googleAutocompleteService) {
+        googleAutocompleteService = new w.google.maps.places.AutocompleteService();
+      }
+      if (!googleGeocoder && w.google.maps.Geocoder) {
+        googleGeocoder = new w.google.maps.Geocoder();
+      }
+      return Promise.resolve(true);
+    } catch {
+      googlePlacesUnavailable = true;
+      return Promise.resolve(false);
     }
-    if (!googleGeocoder && w.google.maps.Geocoder) {
-      googleGeocoder = new w.google.maps.Geocoder();
-    }
-    return Promise.resolve(true);
   }
 
   if (googleLoadPromise) return googleLoadPromise;
 
   googleLoadPromise = new Promise<boolean>((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      if (!ok) googlePlacesUnavailable = true;
+      resolve(ok);
+    };
+
+    const timeout = window.setTimeout(() => finish(false), 2000);
+
+    const existingScript = document.querySelector<HTMLScriptElement>(
+      'script[src*="maps.googleapis.com/maps/api/js"]'
+    );
+    if (existingScript) {
+      window.setTimeout(() => {
+        window.clearTimeout(timeout);
+        const win = window as any;
+        finish(Boolean(win.google?.maps?.places?.AutocompleteService));
+      }, 400);
+      return;
+    }
+
     const script = document.createElement('script');
     script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places`;
     script.async = true;
     script.defer = true;
     script.onload = () => {
-      const win = window as any;
-      if (win.google?.maps?.places?.AutocompleteService) {
-        googleAutocompleteService = new win.google.maps.places.AutocompleteService();
-        if (win.google.maps.Geocoder) {
-          googleGeocoder = new win.google.maps.Geocoder();
+      window.clearTimeout(timeout);
+      try {
+        const win = window as any;
+        if (win.google?.maps?.places?.AutocompleteService) {
+          googleAutocompleteService = new win.google.maps.places.AutocompleteService();
+          if (win.google.maps.Geocoder) {
+            googleGeocoder = new win.google.maps.Geocoder();
+          }
+          finish(true);
+        } else {
+          finish(false);
         }
-        resolve(true);
-      } else {
-        resolve(false);
+      } catch {
+        finish(false);
       }
     };
-    script.onerror = () => resolve(false);
+    script.onerror = () => {
+      window.clearTimeout(timeout);
+      finish(false);
+    };
     document.head.appendChild(script);
   });
 
@@ -104,17 +155,24 @@ export async function resolveLocationCoordinates(
   if (suggestion.placeId && (await loadGooglePlacesSdk()) && googleGeocoder) {
     try {
       const coords = await new Promise<{ lat: number; lng: number } | null>((resolve) => {
-        googleGeocoder.geocode(
-          { placeId: suggestion.placeId },
-          (results: any[], status: string) => {
-            if (status === 'OK' && results?.[0]?.geometry?.location) {
-              const loc = results[0].geometry.location;
-              resolve({ lat: loc.lat(), lng: loc.lng() });
-            } else {
-              resolve(null);
+        const timer = window.setTimeout(() => resolve(null), 1800);
+        try {
+          googleGeocoder.geocode(
+            { placeId: suggestion.placeId },
+            (results: any[], status: string) => {
+              window.clearTimeout(timer);
+              if (status === 'OK' && results?.[0]?.geometry?.location) {
+                const loc = results[0].geometry.location;
+                resolve({ lat: loc.lat(), lng: loc.lng() });
+              } else {
+                resolve(null);
+              }
             }
-          }
-        );
+          );
+        } catch {
+          window.clearTimeout(timer);
+          resolve(null);
+        }
       });
       if (coords) {
         return { ...suggestion, lat: coords.lat, lng: coords.lng };
@@ -124,10 +182,11 @@ export async function resolveLocationCoordinates(
     }
   }
 
-  // Fallback coordinate lookup via Photon
   try {
-    const res = await fetch(
-      `https://photon.komoot.io/api/?q=${encodeURIComponent(suggestion.placeName)}&limit=1`
+    const res = await fetchWithTimeout(
+      `https://photon.komoot.io/api/?q=${encodeURIComponent(suggestion.placeName)}&limit=1`,
+      {},
+      3000
     );
     if (res.ok) {
       const data = await res.json();
@@ -145,7 +204,7 @@ export async function resolveLocationCoordinates(
 
 /**
  * Searches places starting from 1 character query.
- * Priority: Google Places JS SDK -> Mapbox -> Photon (fast CORS typeahead) -> Nominatim.
+ * Priority: Google Places JS SDK (with strict timeout) -> Mapbox -> Photon -> Nominatim.
  */
 export async function searchPlaces(
   query: string,
@@ -168,21 +227,35 @@ export async function searchPlaces(
 
   const fetchPromise = (async () => {
     try {
-      // 1. Primary: Google Places Autocomplete (matches mobile app)
-      if (await loadGooglePlacesSdk() && googleAutocompleteService) {
+      // 1. Primary: Google Places Autocomplete (with 1.5s timeout & instant fallback)
+      if (!googlePlacesUnavailable && (await loadGooglePlacesSdk()) && googleAutocompleteService) {
         try {
           const predictions = await new Promise<any[]>((resolve) => {
-            const req: Record<string, any> = { input: trimmed };
-            if (countryCode) {
-              req.componentRestrictions = { country: countryCode.toLowerCase() };
-            }
-            googleAutocompleteService.getPlacePredictions(
-              req,
-              (preds: any[] | null, status: string) => {
-                if (status === 'OK' && Array.isArray(preds)) resolve(preds);
-                else resolve([]);
+            const timer = window.setTimeout(() => resolve([]), 1500);
+            try {
+              const req: Record<string, any> = { input: trimmed };
+              if (countryCode) {
+                req.componentRestrictions = { country: countryCode.toLowerCase() };
               }
-            );
+              googleAutocompleteService.getPlacePredictions(
+                req,
+                (preds: any[] | null, status: string) => {
+                  window.clearTimeout(timer);
+                  if (status === 'OK' && Array.isArray(preds)) {
+                    resolve(preds);
+                  } else {
+                    if (status === 'REQUEST_DENIED' || status === 'INVALID_REQUEST') {
+                      googlePlacesUnavailable = true;
+                    }
+                    resolve([]);
+                  }
+                }
+              );
+            } catch {
+              window.clearTimeout(timer);
+              googlePlacesUnavailable = true;
+              resolve([]);
+            }
           });
 
           if (predictions.length > 0) {
@@ -201,7 +274,7 @@ export async function searchPlaces(
             return suggestions;
           }
         } catch {
-          // fall through to Mapbox / Photon
+          googlePlacesUnavailable = true;
         }
       }
 
@@ -214,7 +287,7 @@ export async function searchPlaces(
             trimmed
           )}.json?access_token=${mapboxToken}&autocomplete=true&types=address,poi,place,neighborhood&limit=6${countryParam}`;
 
-          const res = await fetch(url);
+          const res = await fetchWithTimeout(url, {}, 3500);
           if (res.ok) {
             const data = await res.json();
             if (Array.isArray(data.features) && data.features.length > 0) {
@@ -243,8 +316,10 @@ export async function searchPlaces(
 
       // 3. Photon (Komoot) — fast, CORS-friendly autocomplete
       try {
-        const photonRes = await fetch(
-          `https://photon.komoot.io/api/?q=${encodeURIComponent(trimmed)}&limit=7`
+        const photonRes = await fetchWithTimeout(
+          `https://photon.komoot.io/api/?q=${encodeURIComponent(trimmed)}&limit=7`,
+          {},
+          3500
         );
         if (photonRes.ok) {
           const photonData = await photonRes.json();
@@ -282,7 +357,7 @@ export async function searchPlaces(
         // fall through to Nominatim
       }
 
-      // 4. OpenStreetMap Nominatim (without forbidden User-Agent header)
+      // 4. OpenStreetMap Nominatim fallback
       const nominatimCodes = countryCode
         ? `&countrycodes=${encodeURIComponent(countryCode.toLowerCase())}`
         : '';
@@ -290,9 +365,11 @@ export async function searchPlaces(
         trimmed
       )}&format=json&addressdetails=1&limit=6${nominatimCodes}`;
 
-      const res = await fetch(nominatimUrl, {
-        headers: { Accept: 'application/json' },
-      });
+      const res = await fetchWithTimeout(
+        nominatimUrl,
+        { headers: { Accept: 'application/json' } },
+        4000
+      );
 
       if (!res.ok) return prefixMatches;
 
@@ -334,35 +411,43 @@ export async function reverseGeocode(lat: number, lng: number): Promise<Location
     return reverseCache.get(cacheKey)!;
   }
 
-  const mapboxToken = import.meta.env.VITE_MAPBOX_TOKEN;
-  if (mapboxToken && mapboxToken.startsWith('pk.')) {
-    try {
-      const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${lng},${lat}.json?access_token=${mapboxToken}&types=address,poi,place&limit=1`;
-      const res = await fetch(url);
-      if (res.ok) {
-        const data = await res.json();
-        if (data.features?.length > 0) {
-          const f = data.features[0];
-          const result: LocationSuggestion = {
-            id: f.id,
-            placeName: f.place_name,
-            mainText: f.text || f.place_name.split(',')[0],
-            secondaryText: f.place_name.split(',').slice(1).join(',').trim(),
-            lat,
-            lng,
-          };
-          reverseCache.set(cacheKey, result);
-          return result;
-        }
+  try {
+    const res = await fetchWithTimeout(
+      `https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}`,
+      {},
+      3000
+    );
+    if (res.ok) {
+      const data = await res.json();
+      const f = data?.features?.[0];
+      if (f?.properties) {
+        const p = f.properties;
+        const mainText =
+          p.name ||
+          [p.housenumber, p.street].filter(Boolean).join(' ') ||
+          p.city ||
+          'Selected Location';
+        const secondaryText = [p.city, p.state, p.country].filter(Boolean).join(', ');
+        const placeName = secondaryText ? `${mainText}, ${secondaryText}` : mainText;
+        const result: LocationSuggestion = {
+          id: `rev-${cacheKey}`,
+          placeName,
+          mainText,
+          secondaryText,
+          lat,
+          lng,
+        };
+        reverseCache.set(cacheKey, result);
+        return result;
       }
-    } catch {
-      // fall through
     }
+  } catch {
+    // fall through to Nominatim
   }
 
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&addressdetails=1`;
-    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    const res = await fetchWithTimeout(url, { headers: { Accept: 'application/json' } }, 3500);
     if (res.ok) {
       const data = await res.json();
       if (data?.display_name) {
@@ -385,8 +470,8 @@ export async function reverseGeocode(lat: number, lng: number): Promise<Location
 
   return {
     id: `gps-${Date.now()}`,
-    placeName: `Current Location (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
-    mainText: 'Current Location',
+    placeName: `Pinned Location (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
+    mainText: 'Pinned Location',
     secondaryText: `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
     lat,
     lng,

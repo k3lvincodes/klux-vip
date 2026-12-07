@@ -23,6 +23,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import LocationAutocompleteInput from '../components/LocationAutocompleteInput';
+import InteractiveMapPicker from '../components/InteractiveMapPicker';
 import type { LocationSuggestion } from '../services/locationService';
 import { extractAirportCode, isAirportAddress } from '../services/airportDetection';
 import {
@@ -87,6 +88,8 @@ export default function BookingAppPage() {
   const [dropoffQuery, setDropoffQuery] = useState('');
   const [pickupLocation, setPickupLocation] = useState<LocationSuggestion | null>(null);
   const [dropoffLocation, setDropoffLocation] = useState<LocationSuggestion | null>(null);
+  const [rightPanelMode, setRightPanelMode] = useState<'overview' | 'map'>('overview');
+  const [mapPickingField, setMapPickingField] = useState<'pickup' | 'dropoff'>('pickup');
 
   const todayIso = new Date().toISOString().slice(0, 10);
   const [rideDate, setRideDate] = useState(todayIso);
@@ -469,6 +472,13 @@ export default function BookingAppPage() {
                   placeholder="Enter pickup address or airport"
                   value={pickupQuery}
                   isPickup
+                  isMapActive={rightPanelMode === 'map' && mapPickingField === 'pickup'}
+                  onOpenMap={() => {
+                    setMapPickingField('pickup');
+                    setRightPanelMode((prev) =>
+                      prev === 'map' && mapPickingField === 'pickup' ? 'overview' : 'map'
+                    );
+                  }}
                   onChangeText={(text) => {
                     setPickupQuery(text);
                     setPickupLocation(null);
@@ -488,6 +498,13 @@ export default function BookingAppPage() {
                     label="Destination"
                     placeholder="Enter dropoff address or airport"
                     value={dropoffQuery}
+                    isMapActive={rightPanelMode === 'map' && mapPickingField === 'dropoff'}
+                    onOpenMap={() => {
+                      setMapPickingField('dropoff');
+                      setRightPanelMode((prev) =>
+                        prev === 'map' && mapPickingField === 'dropoff' ? 'overview' : 'map'
+                      );
+                    }}
                     onChangeText={(text) => {
                       setDropoffQuery(text);
                       setDropoffLocation(null);
@@ -644,8 +661,26 @@ export default function BookingAppPage() {
               </div>
             </div>
 
-            {/* Right Column: Executive Ride Overview */}
-            <aside className="kw-card" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            {/* Right Column: Executive Ride Overview OR Interactive Map Picker */}
+            {rightPanelMode === 'map' ? (
+              <InteractiveMapPicker
+                activeField={mapPickingField}
+                pickupLocation={pickupLocation}
+                dropoffLocation={dropoffLocation}
+                onSwitchField={(field) => setMapPickingField(field)}
+                onSelectFromMap={(field, loc) => {
+                  if (field === 'pickup') {
+                    setPickupLocation(loc);
+                    setPickupQuery(loc.placeName);
+                  } else {
+                    setDropoffLocation(loc);
+                    setDropoffQuery(loc.placeName);
+                  }
+                }}
+                onClose={() => setRightPanelMode('overview')}
+              />
+            ) : (
+              <aside className="kw-card" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--kw-gold)', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
                   Kenick VIP Chauffeur
@@ -685,6 +720,7 @@ export default function BookingAppPage() {
                 <div>• Instant email & SMS booking confirmations</div>
               </div>
             </aside>
+            )}
           </div>
         )}
 

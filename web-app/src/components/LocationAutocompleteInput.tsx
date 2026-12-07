@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Loader2, MapPin, Navigation, Search, X } from 'lucide-react';
+import { Loader2, Map as MapIcon, MapPin, Navigation, Search, X } from 'lucide-react';
 import {
   getCurrentUserLocation,
   getInstantPrefixSuggestions,
@@ -13,6 +13,8 @@ interface Props {
   placeholder: string;
   value: string;
   isPickup?: boolean;
+  isMapActive?: boolean;
+  onOpenMap?: () => void;
   onChangeText: (text: string) => void;
   onSelectLocation: (loc: LocationSuggestion) => void;
   onClear: () => void;
@@ -23,6 +25,8 @@ export default function LocationAutocompleteInput({
   placeholder,
   value,
   isPickup = false,
+  isMapActive = false,
+  onOpenMap,
   onChangeText,
   onSelectLocation,
   onClear,
@@ -180,6 +184,33 @@ export default function LocationAutocompleteInput({
             aria-label={`Clear ${label}`}
           >
             <X size={16} />
+          </button>
+        )}
+        {onOpenMap && (
+          <button
+            type="button"
+            onClick={() => {
+              setIsOpen(false);
+              onOpenMap();
+            }}
+            title={`Pick ${label.toLowerCase()} on map`}
+            aria-label={`Pick ${label.toLowerCase()} on map`}
+            style={{
+              marginLeft: 4,
+              width: 30,
+              height: 30,
+              borderRadius: 8,
+              border: isMapActive ? '1px solid var(--kw-gold)' : '1px solid var(--kw-border-subtle)',
+              background: isMapActive ? 'var(--kw-gold-soft)' : 'var(--kw-surface-elevated)',
+              color: isMapActive ? 'var(--kw-gold)' : 'var(--kw-text-muted)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            <MapIcon size={15} />
           </button>
         )}
       </div>
