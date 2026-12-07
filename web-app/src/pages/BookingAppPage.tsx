@@ -748,10 +748,6 @@ export default function BookingAppPage() {
                   <span style={{ color: 'var(--kw-text-muted)' }}>Schedule</span>
                   <span style={{ fontWeight: 500 }}>{rideDate} • {rideTime}</span>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-                  <span style={{ color: 'var(--kw-text-muted)' }}>Estimated starting fare</span>
-                  <span style={{ fontWeight: 600, color: 'var(--kw-gold)' }}>${baseFare.toFixed(2)}</span>
-                </div>
               </div>
 
               <div style={{ borderTop: '1px solid var(--kw-border-subtle)', paddingTop: 14, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12.5, color: 'var(--kw-text-muted)' }}>
