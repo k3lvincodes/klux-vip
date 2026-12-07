@@ -96,25 +96,15 @@ export default function AuthPage() {
         </div>
       </header>
 
-      <main className="kw-main kw-main--narrow" style={{ paddingBottom: 40 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
-          <img
-            src="/Kenick-logo-favicon.png"
-            alt="Kenick VIP"
-            style={{ width: 40, height: 40, borderRadius: 10, objectFit: 'cover' }}
-          />
-          <div>
-            <div style={{ fontSize: 18, fontWeight: 600, color: '#fff' }}>Kenick VIP</div>
-            <div style={{ fontSize: 13, color: 'var(--kw-text-muted)' }}>
-              {mode === 'signin'
-                ? 'Sign in to reserve your luxury ride'
-                : mode === 'signup'
-                ? 'Create your executive chauffeur account'
-                : 'Enter your email to receive a reset link'}
-            </div>
-          </div>
-        </div>
-
+      <main
+        className="kw-main kw-main--narrow"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'center',
+          paddingBottom: 40,
+        }}
+      >
         <form onSubmit={handleSubmit} className="kw-card" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           {mode === 'signup' && (
             <>
