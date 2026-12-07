@@ -1,0 +1,142 @@
+import { supabase } from '../lib/supabase';
+
+export type ExperienceCategoryName = 'Sedans' | 'SUVs' | 'Vans' | 'Buses';
+
+export interface FleetCategoryTier {
+  name: ExperienceCategoryName;
+  subtitle: string;
+  passengers: number;
+  luggage: number;
+  priceMultiplier: number;
+}
+
+export interface FleetVehicleItem {
+  id: string;
+  name: string;
+  make: string;
+  model: string;
+  year: number;
+  imageUrl: string | null;
+  category: ExperienceCategoryName;
+  hasDriverAssigned: boolean;
+  features: string;
+}
+
+export const EXPERIENCE_CATEGORIES: FleetCategoryTier[] = [
+  {
+    name: 'Sedans',
+    subtitle: 'Executive & luxury sedans • Up to 3 passengers',
+    passengers: 3,
+    luggage: 2,
+    priceMultiplier: 1.0,
+  },
+  {
+    name: 'SUVs',
+    subtitle: 'Full-size luxury SUVs • Up to 6 passengers',
+    passengers: 6,
+    luggage: 5,
+    priceMultiplier: 1.25,
+  },
+  {
+    name: 'Vans',
+    subtitle: 'Executive MPVs & passenger vans • Up to 8 passengers',
+    passengers: 8,
+    luggage: 6,
+    priceMultiplier: 1.45,
+  },
+  {
+    name: 'Buses',
+    subtitle: 'VIP minibuses & luxury coaches • Up to 18 passengers',
+    passengers: 18,
+    luggage: 14,
+    priceMultiplier: 1.8,
+  },
+];
+
+export function normalizeCategory(raw?: string | null): ExperienceCategoryName | null {
+  if (!raw) return null;
+  const c = raw.trim().toLowerCase();
+  if (c === 'none' || !c) return null;
+  if (c === 'sedans' || c === 'sedan') return 'Sedans';
+  if (c === 'suvs' || c === 'suv') return 'SUVs';
+  if (c === 'vans' || c === 'van') return 'Vans';
+  if (c === 'buses' || c === 'bus') return 'Buses';
+  return null;
+}
+
+export async function getAllFleetCarsWithChauffeurStatus(): Promise<FleetVehicleItem[]> {
+  try {
+    const { data: vehicleRows } = await supabase
+      .from('vehicles')
+      .select('id, fleet_car_id, make, model, driver_id, is_active')
+      .eq('is_active', true)
+      .not('driver_id', 'is', null)
+      .is('deleted_at', null);
+
+    const assignedFleetIds = new Set<string>();
+    const assignedModels = new Set<string>();
+
+    (vehicleRows || []).forEach((v) => {
+      if (v.fleet_car_id) assignedFleetIds.add(v.fleet_car_id);
+      const make = (v.make || '').trim().toLowerCase();
+      const model = (v.model || '').trim().toLowerCase();
+      if (make && model) assignedModels.add(`${make} ${model}`);
+    });
+
+    const { data: fleetRows, error } = await supabase
+      .from('fleet_cars')
+      .select('id, make, model, year, image_url, features, category, is_available, is_featured')
+      .eq('is_available', true)
+      .is('deleted_at', null)
+      .order('is_featured', { ascending: false })
+      .order('created_at', { ascending: false });
+
+    if (error || !fleetRows) return [];
+
+    const items: FleetVehicleItem[] = [];
+    for (const f of fleetRows) {
+      const category = normalizeCategory(f.category);
+      if (!category) continue;
+
+      const make = f.make || 'VIP';
+      const model = f.model || 'Vehicle';
+      const norm = `${make.trim().toLowerCase()} ${model.trim().toLowerCase()}`;
+      const hasChauffeur = assignedFleetIds.has(f.id) || assignedModels.has(norm);
+
+      items.push({
+        id: f.id,
+        name: `${make} ${model}`,
+        make,
+        model,
+        year: Number(f.year) || 2024,
+        imageUrl: f.image_url || null,
+        category,
+        hasDriverAssigned: hasChauffeur,
+        features: f.features || '',
+      });
+    }
+    return items;
+  } catch {
+    return [];
+  }
+}
+
+export async function getMinTipPercentage(): Promise<number> {
+  try {
+    const { data } = await supabase
+      .from('app_settings')
+      .select('value')
+      .eq('key', 'min_tip_percentage')
+      .maybeSingle();
+
+    if (data && data.value !== null && data.value !== undefined) {
+      const parsed = Number(data.value);
+      if (!Number.isNaN(parsed) && parsed >= 0 && parsed <= 100) {
+        return parsed;
+      }
+    }
+  } catch {
+    // fallback to 10%
+  }
+  return 10;
+}

@@ -1,0 +1,521 @@
+/* =============================================
+   ADMIN LOGIN — Executive Split-Screen Design
+   ============================================= */
+
+/* ---- Page Layout ---- */
+.al-page {
+  display: flex;
+  min-height: 100vh;
+  font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: #000000;
+  color: #FFFFFF;
+  position: relative;
+  overflow: hidden;
+}
+
+/* ---- Ambient Animated Glow Orbs (animatedbackgrounds.me style) ---- */
+.al-ambient-bg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.al-ambient-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(85px);
+  opacity: 0.12;
+  mix-blend-mode: screen;
+}
+
+.al-orb-1 {
+  width: 520px;
+  height: 520px;
+  background: radial-gradient(circle, #EAB308 0%, rgba(234, 179, 8, 0) 70%);
+  top: -120px;
+  left: -100px;
+  animation: floatOrb1 18s ease-in-out infinite alternate;
+}
+
+.al-orb-2 {
+  width: 480px;
+  height: 480px;
+  background: radial-gradient(circle, #f59e0b 0%, rgba(245, 158, 11, 0) 70%);
+  bottom: -100px;
+  right: 15%;
+  animation: floatOrb2 22s ease-in-out infinite alternate;
+}
+
+.al-orb-3 {
+  width: 380px;
+  height: 380px;
+  background: radial-gradient(circle, #ffffff 0%, rgba(255, 255, 255, 0) 70%);
+  top: 45%;
+  left: 35%;
+  opacity: 0.04;
+  animation: floatOrb3 26s ease-in-out infinite alternate;
+}
+
+@keyframes floatOrb1 {
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(60px, 80px) scale(1.15); }
+  100% { transform: translate(-40px, 120px) scale(0.95); }
+}
+
+@keyframes floatOrb2 {
+  0% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(-80px, -60px) scale(1.2); }
+  100% { transform: translate(50px, -100px) scale(0.9); }
+}
+
+@keyframes floatOrb3 {
+  0% { transform: translate(0, 0) scale(1); opacity: 0.03; }
+  50% { transform: translate(40px, -50px) scale(1.1); opacity: 0.06; }
+  100% { transform: translate(-30px, 60px) scale(0.95); opacity: 0.03; }
+}
+
+/* ---- Canvas Background ---- */
+.al-canvas-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* =============================================
+   LEFT PANEL — Brand / Visual
+   ============================================= */
+.al-brand-panel {
+  position: relative;
+  flex: 1.2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: radial-gradient(circle at 20% 30%, #15151a 0%, #09090b 70%);
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 7rem 4rem 4rem;
+}
+
+/* ---- Noise Texture ---- */
+.al-noise {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0.025;
+  background: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 128px 128px;
+  pointer-events: none;
+}
+
+/* ---- Top Left Logo ---- */
+.al-top-logo {
+  position: absolute;
+  top: 2.25rem;
+  left: 3rem;
+  z-index: 10;
+}
+
+.al-top-logo img {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #121215;
+  padding: 3px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+/* ---- Brand Content ---- */
+.al-brand-content {
+  position: relative;
+  z-index: 3;
+  max-width: 480px;
+  opacity: 0;
+  transform: translateY(20px);
+  transition: all 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.15s;
+}
+
+.al-brand-content.al-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.al-brand-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(234, 179, 8, 0.08);
+  border: 1px solid rgba(234, 179, 8, 0.22);
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #EAB308;
+  margin-bottom: 1.5rem;
+}
+
+.al-brand-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #EAB308;
+}
+
+.al-brand-title {
+  font-size: 2.85rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+  margin: 0 0 1.25rem 0;
+  color: #ffffff;
+}
+
+.al-brand-title span {
+  color: #EAB308;
+}
+
+.al-brand-desc {
+  font-size: 0.94rem;
+  line-height: 1.65;
+  color: #a1a1aa;
+  margin: 0 0 2rem 0;
+}
+
+/* ---- Stats Grid ---- */
+.al-brand-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.85rem;
+  margin-bottom: 2rem;
+}
+
+.al-stat-card {
+  background: #121215;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.al-stat-value {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.al-stat-label {
+  font-size: 0.68rem;
+  color: #71717a;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  font-weight: 600;
+}
+
+.al-brand-guarantee {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: #71717a;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  padding-top: 1.25rem;
+}
+
+/* =============================================
+   RIGHT PANEL — Form
+   ============================================= */
+.al-form-panel {
+  width: 500px;
+  min-width: 420px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4rem 3rem;
+  background: #0c0c0f;
+  position: relative;
+}
+
+.al-form-container {
+  width: 100%;
+  max-width: 380px;
+  opacity: 0;
+  transform: translateY(20px);
+  transition: all 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.25s;
+}
+
+.al-form-container.al-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ---- Header ---- */
+.al-form-header {
+  margin-bottom: 2rem;
+}
+
+.al-form-header h2 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  margin: 0 0 0.4rem 0;
+  color: #ffffff;
+}
+
+.al-form-header p {
+  font-size: 0.86rem;
+  color: #71717a;
+  margin: 0;
+  line-height: 1.5;
+}
+
+/* ---- Error Message ---- */
+.al-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+  font-size: 0.82rem;
+  margin-bottom: 1.5rem;
+  line-height: 1.4;
+}
+
+/* ---- Form ---- */
+.al-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.35rem;
+}
+
+/* ---- Field ---- */
+.al-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.al-field label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #a1a1aa;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.al-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.al-input-icon {
+  position: absolute;
+  left: 14px;
+  color: #71717a;
+  pointer-events: none;
+  transition: color 0.2s ease;
+}
+
+.al-field input {
+  width: 100%;
+  padding: 12px 14px 12px 42px;
+  background: #121215;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  color: #fafafa;
+  font-size: 0.9rem;
+  font-family: inherit;
+  outline: none;
+  transition: all 0.2s ease;
+}
+
+.al-field input::placeholder {
+  color: #52525b;
+}
+
+.al-field input:focus {
+  border-color: #EAB308;
+  background: #151518;
+}
+
+.al-field input:focus ~ .al-input-icon,
+.al-input-wrap:focus-within .al-input-icon {
+  color: #EAB308;
+}
+
+/* ---- Password Wrapper ---- */
+.al-password-wrap input {
+  padding-right: 44px;
+}
+
+.al-eye-btn {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: #71717a;
+  cursor: pointer;
+  padding: 6px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.2s;
+}
+
+.al-eye-btn:hover {
+  color: #ffffff;
+}
+
+/* ---- Submit Button ---- */
+.al-submit {
+  margin-top: 0.75rem;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 13px 24px;
+  border: none;
+  border-radius: 10px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  background: #EAB308;
+  color: #09090b;
+  transition: all 0.2s ease;
+}
+
+.al-submit:hover:not(:disabled) {
+  background: #d9a70f;
+  transform: translateY(-1px);
+}
+
+.al-submit:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.al-submit:disabled {
+  cursor: not-allowed;
+  opacity: 0.75;
+}
+
+/* ---- Loader inside button ---- */
+.al-loader {
+  width: 100%;
+  height: 3px;
+  background: rgba(0, 0, 0, 0.15);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.al-loader-bar {
+  width: 45%;
+  height: 100%;
+  background: #09090b;
+  border-radius: 4px;
+  animation: loaderSlide 0.9s ease-in-out infinite;
+}
+
+@keyframes loaderSlide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+
+/* ---- Footer Link ---- */
+.al-footer {
+  margin-top: 2rem;
+  text-align: center;
+}
+
+.al-footer a {
+  color: #71717a;
+  text-decoration: none;
+  font-size: 0.82rem;
+  transition: color 0.2s;
+}
+
+.al-footer a:hover {
+  color: #EAB308;
+}
+
+/* =============================================
+   RESPONSIVE
+   ============================================= */
+@media (max-width: 1024px) {
+  .al-page {
+    flex-direction: column;
+  }
+
+  .al-brand-panel {
+    flex: none;
+    min-height: auto;
+    padding: 6rem 2rem 2.5rem;
+    border-right: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .al-brand-title {
+    font-size: 2.25rem;
+  }
+
+  .al-brand-desc {
+    font-size: 0.88rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .al-form-panel {
+    width: 100%;
+    min-width: unset;
+    padding: 3rem 2rem;
+  }
+
+  .al-form-container {
+    max-width: 400px;
+  }
+
+  .al-top-logo {
+    top: 1.5rem;
+    left: 2rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .al-brand-panel {
+    display: none;
+  }
+
+  .al-form-panel {
+    width: 100%;
+    min-width: unset;
+    padding: 6rem 1.5rem 2.5rem;
+    min-height: 100vh;
+  }
+
+  .al-form-container {
+    max-width: 100%;
+  }
+
+  .al-top-logo {
+    top: 1.5rem;
+    left: 1.5rem;
+  }
+}
+
