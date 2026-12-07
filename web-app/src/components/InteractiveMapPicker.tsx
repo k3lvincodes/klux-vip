@@ -55,10 +55,9 @@ export default function InteractiveMapPicker({
         -86.1581;
 
       const map = L.map(mapRef.current, { zoomControl: false }).setView([centerLat, centerLng], 12);
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; CartoDB',
-        subdomains: 'abcd',
-        maxZoom: 20,
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap',
+        maxZoom: 19,
       }).addTo(map);
       L.control.zoom({ position: 'bottomright' }).addTo(map);
 
@@ -278,7 +277,7 @@ export default function InteractiveMapPicker({
       </div>
 
       {/* Map Canvas */}
-      <div style={{ position: 'relative', width: '100%', height: 370, background: '#0d0e11' }}>
+      <div className="kw-dark-tiles" style={{ position: 'relative', width: '100%', height: 370, background: '#0d0e11' }}>
         <div ref={mapRef} style={{ width: '100%', height: '100%' }} />
         <div
           style={{

@@ -326,6 +326,10 @@ body,
   border-color: rgba(234, 179, 8, 0.45);
 }
 
+.kw-dark-tiles .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(94%) contrast(92%);
+}
+
 @keyframes spin {
   from {
     transform: rotate(0deg);
