@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../../lib/supabase';
-import { Search, ChevronDown, Plus, X, Globe, TrendingUp, MapPin, DollarSign, RotateCcw, RotateCw } from 'lucide-react';
+import { Search, ChevronDown, Plus, X, Globe, TrendingUp, MapPin, DollarSign, RotateCcw, RotateCw, Percent } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
 import { AdminDrawer } from '../../components/ui/AdminDrawer';
 import { InlineConfirmButton } from '../../components/ui/InlineConfirmButton';
@@ -260,10 +260,54 @@ export default function PricingPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [minTipPercent, setMinTipPercent] = useState<string>('10');
+  const [savingTip, setSavingTip] = useState(false);
 
   useEffect(() => {
     loadCountries();
+    loadMinTipSetting();
   }, []);
+
+  async function loadMinTipSetting() {
+    try {
+      const { data } = await supabase
+        .from('app_settings')
+        .select('value')
+        .eq('key', 'min_tip_percentage')
+        .maybeSingle();
+      if (data && data.value !== null && data.value !== undefined) {
+        const parsed = Number(data.value);
+        if (!Number.isNaN(parsed) && parsed >= 0) {
+          setMinTipPercent(String(parsed));
+        }
+      }
+    } catch {
+      // fallback to default 10
+    }
+  }
+
+  async function saveMinTipSetting() {
+    const parsed = Number(minTipPercent);
+    if (Number.isNaN(parsed) || parsed < 0 || parsed > 100) {
+      toast.error('Please enter a valid percentage between 0 and 100');
+      return;
+    }
+    setSavingTip(true);
+    try {
+      const { error: upsertErr } = await supabase
+        .from('app_settings')
+        .upsert(
+          { key: 'min_tip_percentage', value: parsed, updated_at: new Date().toISOString() },
+          { onConflict: 'key' }
+        );
+      if (upsertErr) throw upsertErr;
+      toast.success(`Minimum chauffeur tip updated to ${parsed}%`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to update minimum tip percentage');
+    } finally {
+      setSavingTip(false);
+    }
+  }
 
   async function loadCountries() {
     setLoading(true);
@@ -554,6 +598,81 @@ export default function PricingPage() {
           <div className="admin-kpi-icon" style={{ background: 'rgba(245, 158, 11, 0.08)', color: 'var(--admin-warning)', borderColor: 'rgba(245, 158, 11, 0.2)' }}>
             <TrendingUp size={18} />
           </div>
+        </div>
+      </div>
+
+      {/* Minimum Chauffeur Tip Setting */}
+      <div
+        className="admin-card"
+        style={{
+          marginBottom: '1.25rem',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '1rem',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+          <div
+            className="admin-kpi-icon"
+            style={{
+              background: 'rgba(234, 179, 8, 0.08)',
+              color: 'var(--admin-primary)',
+              borderColor: 'rgba(234, 179, 8, 0.2)',
+            }}
+          >
+            <Percent size={18} />
+          </div>
+          <div>
+            <div style={{ fontWeight: 600, fontSize: '0.95rem', color: '#fff' }}>
+              Minimum Chauffeur Tip (%)
+            </div>
+            <div style={{ fontSize: '0.78rem', color: '#a1a1aa' }}>
+              Lowest gratuity percentage enforced at checkout in the mobile app (default 10%).
+            </div>
+          </div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              background: '#18181c',
+              border: '1px solid rgba(255,255,255,0.12)',
+              borderRadius: 10,
+              padding: '0.4rem 0.75rem',
+            }}
+          >
+            <input
+              type="number"
+              min={0}
+              max={100}
+              step={1}
+              value={minTipPercent}
+              onChange={(e) => setMinTipPercent(e.target.value)}
+              style={{
+                width: 60,
+                background: 'transparent',
+                border: 'none',
+                outline: 'none',
+                color: '#fff',
+                fontSize: '0.9rem',
+                fontWeight: 600,
+                textAlign: 'right',
+              }}
+            />
+            <span style={{ color: '#a1a1aa', fontSize: '0.85rem', fontWeight: 600 }}>%</span>
+          </div>
+          <button
+            type="button"
+            className="admin-btn"
+            disabled={savingTip}
+            onClick={saveMinTipSetting}
+          >
+            {savingTip ? 'Saving...' : 'Save'}
+          </button>
         </div>
       </div>
 

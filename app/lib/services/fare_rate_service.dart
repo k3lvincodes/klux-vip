@@ -104,6 +104,41 @@ class FareRateService {
     _cache[upperCountry] = _CachedRate(fallback);
     return fallback;
   }
+
+  static double? _cachedMinTipPercentage;
+  static DateTime? _minTipCachedAt;
+
+  /// Fetches the admin-configured minimum chauffeur tip percentage from
+  /// `app_settings` (`min_tip_percentage`), defaulting to 10%.
+  static Future<double> getMinTipPercentage({bool forceRefresh = false}) async {
+    if (!forceRefresh &&
+        _cachedMinTipPercentage != null &&
+        _minTipCachedAt != null &&
+        DateTime.now().difference(_minTipCachedAt!) <= _cacheTtl) {
+      return _cachedMinTipPercentage!;
+    }
+
+    try {
+      final row = await _supabase
+          .from('app_settings')
+          .select('value')
+          .eq('key', 'min_tip_percentage')
+          .maybeSingle();
+      if (row != null && row['value'] != null) {
+        final raw = row['value'];
+        final parsed = raw is num
+            ? raw.toDouble()
+            : double.tryParse(raw.toString());
+        if (parsed != null && parsed >= 0 && parsed <= 100) {
+          _cachedMinTipPercentage = parsed;
+          _minTipCachedAt = DateTime.now();
+          return parsed;
+        }
+      }
+    } catch (_) {}
+
+    return _cachedMinTipPercentage ?? 10.0;
+  }
 }
 
 class _CachedRate {

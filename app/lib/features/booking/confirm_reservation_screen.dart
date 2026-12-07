@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:kenick_vip/services/fare_rate_service.dart';
 import 'package:intl/intl.dart';
 import 'package:kenick_vip/features/booking/add_guest_screen.dart';
 import 'package:kenick_vip/features/booking/pickup_notes_sheet.dart';
@@ -70,10 +72,36 @@ class _ConfirmReservationScreenState extends State<ConfirmReservationScreen> {
   String? _guestName;
   String? _guestPhone;
 
+  double _minTipPercent = 10.0;
+  double _selectedTipPercent = 10.0;
+  bool _isCustomTip = false;
+  final TextEditingController _customTipController = TextEditingController();
+  final FocusNode _customTipFocusNode = FocusNode();
+  bool _customTipFocused = false;
+
+  double get _minTipAmount => widget.fare * (_minTipPercent / 100.0);
+
+  double get _selectedTipAmount {
+    if (_isCustomTip) {
+      return double.tryParse(_customTipController.text.trim()) ?? 0.0;
+    }
+    return widget.fare * (_selectedTipPercent / 100.0);
+  }
+
+  bool get _isTipValid => _selectedTipAmount + 0.005 >= _minTipAmount;
+
+  double get _totalWithTip => widget.fare + _selectedTipAmount;
+
   @override
   void initState() {
     super.initState();
     _loadDefaultPaymentMethod();
+    _loadMinTipPercentage();
+    _customTipFocusNode.addListener(() {
+      if (mounted) {
+        setState(() => _customTipFocused = _customTipFocusNode.hasFocus);
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final bookingProv = context.read<BookingProvider>();
@@ -93,6 +121,26 @@ class _ConfirmReservationScreenState extends State<ConfirmReservationScreen> {
         }
       }
     });
+  }
+
+  Future<void> _loadMinTipPercentage() async {
+    final minPct = await FareRateService.getMinTipPercentage(forceRefresh: true);
+    if (!mounted) return;
+    setState(() {
+      _minTipPercent = minPct;
+      if (!_isCustomTip && _selectedTipPercent < minPct) {
+        _selectedTipPercent = minPct;
+      } else if (!_isCustomTip && _selectedTipPercent == 10.0 && minPct != 10.0) {
+        _selectedTipPercent = minPct;
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _customTipController.dispose();
+    _customTipFocusNode.dispose();
+    super.dispose();
   }
 
   Future<void> _loadDefaultPaymentMethod() async {
@@ -463,6 +511,13 @@ class _ConfirmReservationScreenState extends State<ConfirmReservationScreen> {
 
   Future<void> _handleBookNow() async {
     if (_isSubmitting) return;
+    if (!_isTipValid) {
+      CustomToast.showError(
+        context,
+        'Minimum chauffeur gratuity is ${_minTipPercent.toStringAsFixed(0)}% (${CurrencyService.format(_minTipAmount)})',
+      );
+      return;
+    }
 
     final bookingProv = context.read<BookingProvider>();
     final user = Supabase.instance.client.auth.currentUser;
@@ -511,8 +566,13 @@ class _ConfirmReservationScreenState extends State<ConfirmReservationScreen> {
         notesList.add('Ref: $_referenceCode');
       }
       notesList.add('Fleet Category: ${widget.category}');
+      notesList.add(
+        'Gratuity: ${CurrencyService.format(_selectedTipAmount)} (${_isCustomTip ? 'Custom' : '${_selectedTipPercent.toStringAsFixed(0)}%'})',
+      );
 
       final combinedNote = notesList.join(' | ');
+
+      bookingProv.setTip(_selectedTipAmount);
 
       final rideId = await RideRepository().requestRide(
         passengerId: user.id,
@@ -522,7 +582,7 @@ class _ConfirmReservationScreenState extends State<ConfirmReservationScreen> {
         pickupLng: pickupLng,
         dropoffLat: dropoffLat,
         dropoffLng: dropoffLng,
-        fareAmount: widget.fare,
+        fareAmount: _totalWithTip,
         type: bookingProv.bookingType,
         scheduledTime: bookingProv.scheduledTime,
         passengerNote: combinedNote,
@@ -885,40 +945,74 @@ class _ConfirmReservationScreenState extends State<ConfirmReservationScreen> {
               ),
             ),
 
-            // ── Lower Section: Fare, Payment & Actions ──────────────────────
+            // ── Lower Section: Fare, Gratuity, Payment & Actions ────────────
             Container(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(context).size.height * 0.58,
+              ),
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
               decoration: BoxDecoration(
                 color: cardColor,
                 border: Border(top: BorderSide(color: subtleBorder)),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Category & Price
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        widget.category,
-                        style: GoogleFonts.poppins(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          color: cs.onSurface,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Category & Base Fare
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          widget.category,
+                          style: GoogleFonts.poppins(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w600,
+                            color: cs.onSurface,
+                          ),
                         ),
-                      ),
-                      Text(
-                        CurrencyService.format(widget.fare),
-                        style: GoogleFonts.poppins(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          color: cs.onSurface,
+                        Text(
+                          CurrencyService.format(widget.fare),
+                          style: GoogleFonts.poppins(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w600,
+                            color: cs.onSurface,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
 
-                  const SizedBox(height: 12),
+                    const SizedBox(height: 12),
+
+                    // Chauffeur Gratuity (admin-configured minimum %)
+                    _buildGratuitySelector(cs, isDark, subtleBorder),
+
+                    const SizedBox(height: 10),
+
+                    // Total (incl. gratuity)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Total (incl. gratuity)',
+                          style: GoogleFonts.poppins(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w500,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                        Text(
+                          CurrencyService.format(_totalWithTip),
+                          style: GoogleFonts.poppins(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 10),
 
                   // Payment method selector row
                   GestureDetector(
@@ -1034,7 +1128,7 @@ class _ConfirmReservationScreenState extends State<ConfirmReservationScreen> {
                         child: SizedBox(
                           height: 52,
                           child: ElevatedButton(
-                            onPressed: _isSubmitting ? null : _handleBookNow,
+                            onPressed: (_isSubmitting || !_isTipValid) ? null : _handleBookNow,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppColors.primary,
                               foregroundColor: const Color(0xFF111827),
@@ -1090,11 +1184,220 @@ class _ConfirmReservationScreenState extends State<ConfirmReservationScreen> {
                     ],
                   ),
                 ],
+                ),
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildGratuitySelector(
+    ColorScheme cs,
+    bool isDark,
+    Color subtleBorder,
+  ) {
+    final basePct = _minTipPercent;
+    final options = <double>[basePct, basePct + 5, basePct + 10];
+    final minFormatted = CurrencyService.format(_minTipAmount);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Chauffeur Gratuity (min. ${basePct.toStringAsFixed(0)}%)',
+              style: GoogleFonts.poppins(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+            Text(
+              CurrencyService.format(_selectedTipAmount),
+              style: GoogleFonts.poppins(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: cs.onSurface,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            ...options.map((pct) {
+              final isSelected = !_isCustomTip && (_selectedTipPercent - pct).abs() < 0.01;
+              final amt = widget.fare * (pct / 100.0);
+              return Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: GestureDetector(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() {
+                        _isCustomTip = false;
+                        _selectedTipPercent = pct;
+                      });
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? AppColors.primary.withValues(alpha: 0.16)
+                            : (isDark ? const Color(0xFF1E2026) : const Color(0xFFF3F4F6)),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isSelected ? AppColors.primary : subtleBorder,
+                          width: isSelected ? 1.5 : 1.0,
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          Text(
+                            '${pct.toStringAsFixed(0)}%',
+                            style: GoogleFonts.poppins(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: isSelected ? AppColors.primary : cs.onSurface,
+                            ),
+                          ),
+                          Text(
+                            CurrencyService.format(amt),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.poppins(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w400,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
+            Expanded(
+              child: GestureDetector(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  setState(() {
+                    _isCustomTip = true;
+                    if (_customTipController.text.isEmpty) {
+                      _customTipController.text = _minTipAmount.toStringAsFixed(2);
+                    }
+                  });
+                  _customTipFocusNode.requestFocus();
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                  decoration: BoxDecoration(
+                    color: _isCustomTip
+                        ? AppColors.primary.withValues(alpha: 0.16)
+                        : (isDark ? const Color(0xFF1E2026) : const Color(0xFFF3F4F6)),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: _isCustomTip ? AppColors.primary : subtleBorder,
+                      width: _isCustomTip ? 1.5 : 1.0,
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        'Custom',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: _isCustomTip ? AppColors.primary : cs.onSurface,
+                        ),
+                      ),
+                      Text(
+                        '≥ $minFormatted',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.poppins(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w400,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (_isCustomTip) ...[
+          const SizedBox(height: 10),
+          Text(
+            'Custom gratuity amount',
+            style: GoogleFonts.poppins(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: cs.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 4),
+          TextField(
+            controller: _customTipController,
+            focusNode: _customTipFocusNode,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            style: GoogleFonts.poppins(
+              fontSize: 15,
+              fontWeight: FontWeight.w400,
+              color: cs.onSurface,
+            ),
+            decoration: InputDecoration(
+              isDense: true,
+              filled: false,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              hintText: _minTipAmount.toStringAsFixed(2),
+              hintStyle: GoogleFonts.poppins(
+                fontSize: 15,
+                color: cs.onSurfaceVariant.withValues(alpha: 0.5),
+              ),
+              suffixIcon: _customTipController.text.isNotEmpty
+                  ? IconButton(
+                      icon: Icon(Icons.close, size: 18, color: cs.onSurfaceVariant),
+                      onPressed: () {
+                        _customTipController.clear();
+                        setState(() {});
+                      },
+                    )
+                  : null,
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            height: _customTipFocused ? 2.0 : 1.5,
+            width: double.infinity,
+            color: !_isTipValid
+                ? cs.error
+                : (_customTipFocused ? AppColors.primary : subtleBorder),
+          ),
+          if (!_isTipValid) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Minimum chauffeur gratuity is ${basePct.toStringAsFixed(0)}% ($minFormatted)',
+              style: GoogleFonts.poppins(
+                fontSize: 11.5,
+                color: cs.error,
+              ),
+            ),
+          ],
+        ],
+      ],
     );
   }
 }

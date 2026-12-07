@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:kenick_vip/services/fare_rate_service.dart';
 import 'package:kenick_vip/theme/app_colors.dart';
 import 'package:kenick_vip/utils/app_animations.dart';
+import 'package:kenick_vip/utils/custom_toast.dart';
 import 'package:kenick_vip/widgets/buttons/custom_button.dart';
 
 class TipSelectionScreen extends StatefulWidget {
@@ -13,6 +15,7 @@ class TipSelectionScreen extends StatefulWidget {
 }
 
 class _TipSelectionScreenState extends State<TipSelectionScreen> {
+  double _minTipPercent = 10.0;
   double _selectedTip = 0.0;
   bool _isCustomTip = false;
   bool _isNoTip = false;
@@ -20,13 +23,36 @@ class _TipSelectionScreenState extends State<TipSelectionScreen> {
   final FocusNode _customTipFocusNode = FocusNode();
 
   @override
+  void initState() {
+    super.initState();
+    _loadMinTip();
+  }
+
+  Future<void> _loadMinTip() async {
+    final minPct = await FareRateService.getMinTipPercentage(forceRefresh: true);
+    if (!mounted) return;
+    setState(() {
+      _minTipPercent = minPct;
+      if (!_isCustomTip && !_isNoTip) {
+        _selectedTip = _fareAmount * (_minTipPercent / 100.0);
+      }
+    });
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final extras = GoRouterState.of(context).extra as Map<String, dynamic>?;
     _fareAmount = extras?['fareAmount'] as double? ?? 0.0;
+    if (_selectedTip == 0.0 && !_isCustomTip && !_isNoTip) {
+      _selectedTip = _fareAmount * (_minTipPercent / 100.0);
+    }
   }
 
   double _fareAmount = 0.0;
+
+  double get _minTipAmount => _fareAmount * (_minTipPercent / 100.0);
+  bool get _isTipValid => _selectedTip + 0.005 >= _minTipAmount;
 
   @override
   void dispose() {
@@ -130,27 +156,27 @@ class _TipSelectionScreenState extends State<TipSelectionScreen> {
                         child: Row(
                           children: [
                             _buildTipChip(
-                              label: '20%',
-                              tip: _fareAmount * 0.20,
-                              isSelected: _selectedTip == _fareAmount * 0.20 && !_isCustomTip && !_isNoTip,
+                              label: '${_minTipPercent.toStringAsFixed(0)}%',
+                              tip: _fareAmount * (_minTipPercent / 100.0),
+                              isSelected: (_selectedTip - (_fareAmount * (_minTipPercent / 100.0))).abs() < 0.005 && !_isCustomTip && !_isNoTip,
                               isDark: isDark,
-                              onTap: () => _selectTip(_fareAmount * 0.20),
+                              onTap: () => _selectTip(_fareAmount * (_minTipPercent / 100.0)),
                             ),
                             const SizedBox(width: 12),
                             _buildTipChip(
-                              label: '25%',
-                              tip: _fareAmount * 0.25,
-                              isSelected: _selectedTip == _fareAmount * 0.25 && !_isCustomTip && !_isNoTip,
+                              label: '${(_minTipPercent + 5).toStringAsFixed(0)}%',
+                              tip: _fareAmount * ((_minTipPercent + 5) / 100.0),
+                              isSelected: (_selectedTip - (_fareAmount * ((_minTipPercent + 5) / 100.0))).abs() < 0.005 && !_isCustomTip && !_isNoTip,
                               isDark: isDark,
-                              onTap: () => _selectTip(_fareAmount * 0.25),
+                              onTap: () => _selectTip(_fareAmount * ((_minTipPercent + 5) / 100.0)),
                             ),
                             const SizedBox(width: 12),
                             _buildTipChip(
-                              label: '30%',
-                              tip: _fareAmount * 0.30,
-                              isSelected: _selectedTip == _fareAmount * 0.30 && !_isCustomTip && !_isNoTip,
+                              label: '${(_minTipPercent + 10).toStringAsFixed(0)}%',
+                              tip: _fareAmount * ((_minTipPercent + 10) / 100.0),
+                              isSelected: (_selectedTip - (_fareAmount * ((_minTipPercent + 10) / 100.0))).abs() < 0.005 && !_isCustomTip && !_isNoTip,
                               isDark: isDark,
-                              onTap: () => _selectTip(_fareAmount * 0.30),
+                              onTap: () => _selectTip(_fareAmount * ((_minTipPercent + 10) / 100.0)),
                             ),
                           ],
                         ),
@@ -162,13 +188,15 @@ class _TipSelectionScreenState extends State<TipSelectionScreen> {
                         delay: const Duration(milliseconds: 180),
                         child: _buildCustomTipOption(isDark),
                       ),
-                      const SizedBox(height: 12),
+                      if (_minTipPercent == 0) ...[
+                        const SizedBox(height: 12),
 
-                      // No tip
-                      FadeSlideIn(
-                        delay: const Duration(milliseconds: 240),
-                        child: _buildNoTipOption(isDark),
-                      ),
+                        // No tip
+                        FadeSlideIn(
+                          delay: const Duration(milliseconds: 240),
+                          child: _buildNoTipOption(isDark),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -186,6 +214,13 @@ class _TipSelectionScreenState extends State<TipSelectionScreen> {
                       title: 'Continue to Payment',
                       variant: ButtonVariant.primary,
                       onPress: () {
+                        if (!_isTipValid) {
+                          CustomToast.showError(
+                            context,
+                            'Minimum chauffeur gratuity is ${_minTipPercent.toStringAsFixed(0)}%',
+                          );
+                          return;
+                        }
                         context.push(
                           '/booking-payment',
                           extra: {
