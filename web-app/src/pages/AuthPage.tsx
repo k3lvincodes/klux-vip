@@ -4,20 +4,17 @@ import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
-type AuthMode = 'signin' | 'signup' | 'forgot';
+type AuthMode = 'signin' | 'forgot';
 
 export default function AuthPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { signIn, signUp, sendPasswordReset } = useAuth();
+  const { signIn, sendPasswordReset } = useAuth();
   const toast = useToast();
 
   const from = (location.state as { from?: string } | null)?.from || '/';
 
   const [mode, setMode] = useState<AuthMode>('signin');
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -38,28 +35,6 @@ export default function AuthPage() {
           setErrorMsg(error);
         } else {
           toast.success('Welcome back to Kenick VIP');
-          navigate(from, { replace: true });
-        }
-      } else if (mode === 'signup') {
-        if (!firstName.trim() || !lastName.trim() || !phone.trim()) {
-          setErrorMsg('Please fill in your name, phone number, email, and password.');
-          setSubmitting(false);
-          return;
-        }
-        const { error, needsConfirmation } = await signUp({
-          firstName,
-          lastName,
-          phone,
-          email,
-          password,
-        });
-        if (error) {
-          setErrorMsg(error);
-        } else if (needsConfirmation) {
-          setInfoMsg('Account created! Please check your email to confirm your address, then sign in.');
-          setMode('signin');
-        } else {
-          toast.success('Welcome to Kenick VIP');
           navigate(from, { replace: true });
         }
       } else {
@@ -86,11 +61,7 @@ export default function AuthPage() {
             style={{ width: 38, height: 38, borderRadius: 10, objectFit: 'cover', cursor: 'pointer' }}
           />
           <h1 className="kw-title">
-            {mode === 'signin'
-              ? 'Sign in'
-              : mode === 'signup'
-              ? 'Create account'
-              : 'Reset password'}
+            {mode === 'signin' ? 'Sign in' : 'Reset password'}
           </h1>
           <div style={{ width: 40 }} />
         </div>
@@ -106,53 +77,6 @@ export default function AuthPage() {
         }}
       >
         <form onSubmit={handleSubmit} className="kw-card" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          {mode === 'signup' && (
-            <>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-                <div className="kw-field-group">
-                  <label className="kw-field-label">First name</label>
-                  <div className="kw-underline-wrap">
-                    <input
-                      className="kw-underline-input"
-                      type="text"
-                      placeholder="Kelvin"
-                      value={firstName}
-                      onChange={(e) => setFirstName(e.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
-                <div className="kw-field-group">
-                  <label className="kw-field-label">Last name</label>
-                  <div className="kw-underline-wrap">
-                    <input
-                      className="kw-underline-input"
-                      type="text"
-                      placeholder="Feh"
-                      value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="kw-field-group">
-                <label className="kw-field-label">Phone number (for SMS updates)</label>
-                <div className="kw-underline-wrap">
-                  <input
-                    className="kw-underline-input"
-                    type="tel"
-                    placeholder="+1 555 019 2834"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
-            </>
-          )}
-
           <div className="kw-field-group">
             <label className="kw-field-label">Email address</label>
             <div className="kw-underline-wrap">
@@ -204,36 +128,25 @@ export default function AuthPage() {
               ? 'Please wait...'
               : mode === 'signin'
               ? 'Sign in'
-              : mode === 'signup'
-              ? 'Create account'
               : 'Send reset link'}
           </button>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, paddingTop: 4 }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'center', paddingTop: 4 }}>
             {mode === 'signin' ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => { setMode('forgot'); setErrorMsg(''); setInfoMsg(''); }}
-                  style={{ background: 'none', border: 'none', color: 'var(--kw-text-muted)', fontSize: 13, cursor: 'pointer', padding: 0 }}
-                >
-                  Forgot password?
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setMode('signup'); setErrorMsg(''); setInfoMsg(''); }}
-                  style={{ background: 'none', border: 'none', color: 'var(--kw-gold)', fontSize: 13, fontWeight: 600, cursor: 'pointer', padding: 0 }}
-                >
-                  Create account
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => { setMode('forgot'); setErrorMsg(''); setInfoMsg(''); }}
+                style={{ background: 'none', border: 'none', color: 'var(--kw-text-muted)', fontSize: 13, cursor: 'pointer', padding: 0 }}
+              >
+                Forgot password?
+              </button>
             ) : (
               <button
                 type="button"
                 onClick={() => { setMode('signin'); setErrorMsg(''); setInfoMsg(''); }}
                 style={{ background: 'none', border: 'none', color: 'var(--kw-gold)', fontSize: 13, fontWeight: 600, cursor: 'pointer', padding: 0 }}
               >
-                Already have an account? Sign in
+                Back to Sign in
               </button>
             )}
           </div>
