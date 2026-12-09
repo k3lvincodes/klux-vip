@@ -1379,14 +1379,15 @@ export default function FleetPage() {
 
             <div>
               <label className="drawer-label">
-                Amenities List (Comma-Separated)
+                Amenities List (One Per Line)
               </label>
-              <input 
-                type="text"
+              <textarea
+                rows={4}
                 className="drawer-input"
-                placeholder="e.g. Leather Seats, Wi-Fi 5G, Panoramic Roof, Chilled Refreshments"
+                placeholder={"Leather Seats\nWi-Fi 5G\nPanoramic Roof\nChilled Refreshments"}
                 value={form.features}
                 onChange={(e) => setForm({ ...form, features: e.target.value })}
+                style={{ resize: 'vertical', minHeight: 92, lineHeight: 1.5 }}
               />
             </div>
 
@@ -1406,21 +1407,21 @@ export default function FleetPage() {
                   'Rear Climate Control',
                   'Burmester Sound'
                 ].map(amenity => {
-                  const existingList = form.features.split(',').map((s: string) => s.trim().toLowerCase());
+                  const existingList = form.features.split(/\r?\n/).map((s: string) => s.trim().toLowerCase());
                   const isSelected = existingList.includes(amenity.toLowerCase());
                   return (
                     <button
                       key={amenity}
                       type="button"
                       onClick={() => {
-                        const items = form.features ? form.features.split(',').map((s: string) => s.trim()).filter(Boolean) : [];
+                        const items = form.features ? form.features.split(/\r?\n/).map((s: string) => s.trim()).filter(Boolean) : [];
                         const idx = items.findIndex((i: string) => i.toLowerCase() === amenity.toLowerCase());
                         if (idx >= 0) {
                           items.splice(idx, 1);
                         } else {
                           items.push(amenity);
                         }
-                        setForm({ ...form, features: items.join(', ') });
+                        setForm({ ...form, features: items.join('\n') });
                       }}
                       style={{
                         background: isSelected ? 'rgba(234, 179, 8, 0.15)' : 'rgba(255, 255, 255, 0.03)',
@@ -1448,7 +1449,7 @@ export default function FleetPage() {
             {/* Live parsed badges */}
             {form.features && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', paddingTop: '0.35rem', borderTop: '1px solid #27272A' }}>
-                {form.features.split(',').map((s: string) => s.trim()).filter(Boolean).map((tag: string, i: number) => (
+                {form.features.split(/\r?\n/).map((s: string) => s.trim()).filter(Boolean).map((tag: string, i: number) => (
                   <span
                     key={i}
                     style={{
@@ -1470,9 +1471,9 @@ export default function FleetPage() {
                       size={11}
                       style={{ cursor: 'pointer', marginLeft: 2, color: '#71717A' }}
                       onClick={() => {
-                        const items = form.features.split(',').map((s: string) => s.trim()).filter(Boolean);
+                        const items = form.features.split(/\r?\n/).map((s: string) => s.trim()).filter(Boolean);
                         items.splice(i, 1);
-                        setForm({ ...form, features: items.join(', ') });
+                        setForm({ ...form, features: items.join('\n') });
                       }}
                     />
                   </span>
