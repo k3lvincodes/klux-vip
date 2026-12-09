@@ -811,7 +811,7 @@ export default function FleetPage() {
               <div className="admin-fleet-grid">
                 {filteredCars.map((car) => {
                   const featureList = (car.features || '')
-                    .split(',')
+                    .split(/\r?\n/)
                     .map(f => f.trim())
                     .filter(Boolean);
 
