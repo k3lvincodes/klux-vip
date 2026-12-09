@@ -16,6 +16,7 @@ export interface FleetVehicleItem {
   make: string;
   model: string;
   year: number;
+  maxPassengers: number | null;
   imageUrl: string | null;
   category: ExperienceCategoryName;
   hasDriverAssigned: boolean;
@@ -85,7 +86,7 @@ export async function getAllFleetCarsWithChauffeurStatus(): Promise<FleetVehicle
 
     const { data: fleetRows, error } = await supabase
       .from('fleet_cars')
-      .select('id, make, model, year, image_url, features, category, is_available, is_featured')
+      .select('id, make, model, year, max_passengers, image_url, features, category, is_available, is_featured')
       .eq('is_available', true)
       .is('deleted_at', null)
       .order('is_featured', { ascending: false })
@@ -109,6 +110,7 @@ export async function getAllFleetCarsWithChauffeurStatus(): Promise<FleetVehicle
         make,
         model,
         year: Number(f.year) || 2024,
+        maxPassengers: typeof f.max_passengers === 'number' ? f.max_passengers : null,
         imageUrl: f.image_url || null,
         category,
         hasDriverAssigned: hasChauffeur,

@@ -159,7 +159,7 @@ class _FleetSelectionScreenState extends State<FleetSelectionScreen> {
       'category': tier.name,
       'subtitle': activeCar != null ? '${activeCar.make} ${activeCar.model}' : tier.subtitle,
       'fare': finalFare,
-      'passengers': tier.passengers,
+      'passengers': activeCar?.maxPassengers ?? tier.passengers,
       'luggage': tier.luggage,
       'image': assignedImage,
       'carId': activeCar?.id,
@@ -605,7 +605,7 @@ class _FleetSelectionScreenState extends State<FleetSelectionScreen> {
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          '${tier.passengers}',
+                          '${activeCar?.maxPassengers ?? tier.passengers}',
                           style: GoogleFonts.poppins(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,

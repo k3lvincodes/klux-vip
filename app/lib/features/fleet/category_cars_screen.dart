@@ -99,7 +99,7 @@ class _CategoryCarsScreenState extends State<CategoryCarsScreen> {
       'category': widget.tier.name,
       'subtitle': '$carDisplayName • Guaranteed vehicle',
       'fare': finalFare,
-      'passengers': widget.tier.passengers,
+      'passengers': car.maxPassengers ?? widget.tier.passengers,
       'luggage': widget.tier.luggage,
       'image': assignedImage,
       'carId': car.id,
@@ -127,7 +127,7 @@ class _CategoryCarsScreenState extends State<CategoryCarsScreen> {
       'category': widget.tier.name,
       'subtitle': widget.tier.subtitle,
       'fare': finalFare,
-      'passengers': widget.tier.passengers,
+      'passengers': car.maxPassengers ?? widget.tier.passengers,
       'luggage': widget.tier.luggage,
       'image': assignedImage,
       'carName': '${widget.tier.name} (Chauffeur Choice)',
@@ -475,7 +475,7 @@ class _CategoryCarsScreenState extends State<CategoryCarsScreen> {
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        '${widget.tier.passengers}',
+                        '${car.maxPassengers ?? widget.tier.passengers}',
                         style: GoogleFonts.poppins(
                           fontSize: 14,
                           fontWeight: FontWeight.w500,

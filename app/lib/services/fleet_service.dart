@@ -32,6 +32,7 @@ class FleetVehicleItem {
     this.hasDriverAssigned = false,
     this.category = 'Sedans',
     this.features = '',
+    this.maxPassengers,
   });
 
   final String id;
@@ -45,6 +46,7 @@ class FleetVehicleItem {
   final bool hasDriverAssigned;
   final String category;
   final String features;
+  final int? maxPassengers;
 }
 
 class FleetService {
@@ -221,7 +223,7 @@ class FleetService {
       // 2. Fetch all real fleet cars from database catalog
       final fleetRows = await _supabase
           .from('fleet_cars')
-          .select('id, make, model, year, image_url, features, category, is_available, is_featured')
+          .select('id, make, model, year, max_passengers, image_url, features, category, is_available, is_featured')
           .eq('is_available', true)
           .isFilter('deleted_at', null)
           .order('is_featured', ascending: false)
@@ -243,6 +245,7 @@ class FleetService {
           final imgUrl = f['image_url'] as String?;
           final features = f['features'] as String? ?? '';
           final year = (f['year'] as num?)?.toInt() ?? 2024;
+          final maxPassengers = (f['max_passengers'] as num?)?.toInt();
 
           items.add(FleetVehicleItem(
             id: id,
@@ -254,6 +257,7 @@ class FleetService {
             category: category,
             hasDriverAssigned: hasChauffeur,
             features: features,
+            maxPassengers: maxPassengers,
           ));
         }
         return items;

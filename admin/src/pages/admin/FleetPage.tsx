@@ -46,6 +46,7 @@ interface FleetCar {
   make: string;
   model: string;
   year: number;
+  max_passengers?: number | null;
   image_url: string | null;
   features: string | null;
   category?: FleetCategory;
@@ -68,7 +69,7 @@ interface VehicleRequest {
   chauffeur_name: string;
 }
 
-const emptyCar = { make: '', model: '', year: new Date().getFullYear(), image_url: '', features: '', category: 'None' as FleetCategory };
+const emptyCar = { make: '', model: '', year: new Date().getFullYear(), max_passengers: '' as number | string, image_url: '', features: '', category: 'None' as FleetCategory };
 
 function getCategoryBadgeStyle(cat?: FleetCategory | string) {
   switch (cat) {
@@ -181,7 +182,7 @@ export default function FleetPage() {
 
       const { data: cars, error: carsError } = await supabase
         .from('fleet_cars')
-        .select('id, make, model, year, image_url, features, category, is_featured, created_at')
+        .select('id, make, model, year, max_passengers, image_url, features, category, is_featured, created_at')
         .is('deleted_at', null)
         .order('is_featured', { ascending: false })
         .order('created_at', { ascending: false });
@@ -309,7 +310,15 @@ export default function FleetPage() {
 
   const openEditModal = (car: FleetCar) => {
     setEditCar(car);
-    setForm({ make: car.make, model: car.model, year: car.year, image_url: car.image_url || '', features: car.features || '', category: car.category || 'None' });
+    setForm({
+      make: car.make,
+      model: car.model,
+      year: car.year,
+      max_passengers: car.max_passengers ?? '',
+      image_url: car.image_url || '',
+      features: car.features || '',
+      category: car.category || 'None',
+    });
     setShowAddModal(true);
   };
 
@@ -434,10 +443,15 @@ export default function FleetPage() {
     if (!form.make || !form.model || !form.year) return;
     setSaving(true);
     try {
+      const parsedMaxPassengers =
+        form.max_passengers !== '' && form.max_passengers !== null && form.max_passengers !== undefined
+          ? Math.max(1, parseInt(String(form.max_passengers), 10) || 1)
+          : null;
       const payload: Record<string, any> = {
         make: form.make,
         model: form.model,
         year: form.year,
+        max_passengers: parsedMaxPassengers,
         image_url: form.image_url || null,
         features: form.features || '',
         category: form.category || 'None',
@@ -1199,6 +1213,59 @@ export default function FleetPage() {
                       }}
                     >
                       {y}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="drawer-label">
+                Max Passengers
+              </label>
+              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  className="drawer-input"
+                  placeholder={
+                    form.category === 'Buses'
+                      ? '18'
+                      : form.category === 'Vans'
+                      ? '8'
+                      : form.category === 'SUVs'
+                      ? '6'
+                      : '3'
+                  }
+                  value={form.max_passengers}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      max_passengers: e.target.value === '' ? '' : Math.max(1, parseInt(e.target.value, 10) || 1),
+                    })
+                  }
+                  style={{ width: 140 }}
+                />
+                <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  {[3, 6, 8, 14, 18].map((pax) => (
+                    <button
+                      key={pax}
+                      type="button"
+                      onClick={() => setForm({ ...form, max_passengers: pax })}
+                      style={{
+                        background: Number(form.max_passengers) === pax ? 'rgba(234, 179, 8, 0.15)' : 'rgba(255, 255, 255, 0.04)',
+                        border: `1px solid ${Number(form.max_passengers) === pax ? '#EAB308' : '#27272A'}`,
+                        color: Number(form.max_passengers) === pax ? '#EAB308' : '#A1A1AA',
+                        borderRadius: 6,
+                        padding: '4px 10px',
+                        fontSize: '0.72rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      {pax} pax
                     </button>
                   ))}
                 </div>

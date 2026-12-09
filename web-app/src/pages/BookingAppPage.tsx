@@ -994,7 +994,7 @@ export default function BookingAppPage() {
                           >
                             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
                               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                <Users size={16} /> {tier.passengers}
+                                <Users size={16} /> {leadCar?.maxPassengers ?? tier.passengers}
                               </span>
                               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                                 <Briefcase size={15} /> {tier.luggage}
@@ -1104,7 +1104,7 @@ export default function BookingAppPage() {
                           <span style={{ fontSize: 16, fontWeight: 600 }}>${tierFare.toFixed(2)}</span>
                         </div>
                         <div style={{ fontSize: 12.5, color: 'var(--kw-text-muted)', marginTop: 4 }}>
-                          {car.year} {car.features ? `• ${car.features.replace(/\n/g, ' • ')}` : ''}
+                          {car.year} • Max {car.maxPassengers ?? selectedTier.passengers} pax{car.features ? ` • ${car.features.replace(/\n/g, ' • ')}` : ''}
                         </div>
                       </div>
                     </div>
