@@ -122,9 +122,9 @@ workflows:
 
       - name: Build Android App Bundle (.aab)
         script: |
-          BUILD_NUM=${BUILD_NUMBER:-6}
-          if [ "$BUILD_NUM" -lt 6 ] 2>/dev/null; then
-            BUILD_NUM=6
+          BUILD_NUM=${BUILD_NUMBER:-7}
+          if [ "$BUILD_NUM" -lt 7 ] 2>/dev/null; then
+            BUILD_NUM=7
           fi
           echo "Building Android AAB with build number: $BUILD_NUM"
           flutter build appbundle --release --build-name=1.0.0 --build-number=$BUILD_NUM
