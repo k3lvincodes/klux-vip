@@ -63,10 +63,10 @@ workflows:
 
       - name: Build iOS IPA
         script: |
-          LATEST_BUILD=$(app-store-connect get-latest-testflight-build-number "$BUNDLE_ID" 2>/dev/null || echo 4)
+          LATEST_BUILD=$(app-store-connect get-latest-testflight-build-number "$BUNDLE_ID" 2>/dev/null || echo 5)
           case "$LATEST_BUILD" in
-            ''|*[!0-9]*) LATEST_BUILD=4 ;;
-            *) [ "$LATEST_BUILD" -lt 4 ] && LATEST_BUILD=4 ;;
+            ''|*[!0-9]*) LATEST_BUILD=5 ;;
+            *) [ "$LATEST_BUILD" -lt 5 ] && LATEST_BUILD=5 ;;
           esac
           NEXT_BUILD=$((LATEST_BUILD + 1))
           if [ -n "$BUILD_NUMBER" ] && [ "$BUILD_NUMBER" -gt "$NEXT_BUILD" ] 2>/dev/null; then
@@ -122,9 +122,9 @@ workflows:
 
       - name: Build Android App Bundle (.aab)
         script: |
-          BUILD_NUM=${BUILD_NUMBER:-5}
-          if [ "$BUILD_NUM" -lt 5 ] 2>/dev/null; then
-            BUILD_NUM=5
+          BUILD_NUM=${BUILD_NUMBER:-6}
+          if [ "$BUILD_NUM" -lt 6 ] 2>/dev/null; then
+            BUILD_NUM=6
           fi
           echo "Building Android AAB with build number: $BUILD_NUM"
           flutter build appbundle --release --build-name=1.0.0 --build-number=$BUILD_NUM
