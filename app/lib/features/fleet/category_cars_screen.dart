@@ -127,7 +127,7 @@ class _CategoryCarsScreenState extends State<CategoryCarsScreen> {
       'category': widget.tier.name,
       'subtitle': widget.tier.subtitle,
       'fare': finalFare,
-      'passengers': car.maxPassengers ?? widget.tier.passengers,
+      'passengers': firstCar?.maxPassengers ?? widget.tier.passengers,
       'luggage': widget.tier.luggage,
       'image': assignedImage,
       'carName': '${widget.tier.name} (Chauffeur Choice)',
