@@ -23,7 +23,7 @@ workflows:
 
     environment:
       flutter: stable
-      xcode: latest
+      xcode: 26.1
       cocoapods: default
       groups:
         - app_secrets
