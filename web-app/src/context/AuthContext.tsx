@@ -52,13 +52,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const loadProfile = useCallback(async (userId: string, fallbackEmail?: string) => {
     try {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('profiles')
         .select(
-          'id, email, first_name, last_name, phone, sms_notifications_enabled, push_ride_status_enabled, push_personalized_enabled'
+          'id, email, first_name, last_name, phone_number, sms_notifications_enabled, push_ride_status_enabled, push_personalized_enabled'
         )
         .eq('id', userId)
         .maybeSingle();
+
+      if (error) {
+        console.error('Failed to load profile:', error.message);
+        return;
+      }
 
       if (data) {
         setProfile({
@@ -66,7 +71,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           email: data.email || fallbackEmail || '',
           first_name: data.first_name ?? null,
           last_name: data.last_name ?? null,
-          phone: data.phone ?? null,
+          phone: data.phone_number ?? null,
           sms_notifications_enabled: data.sms_notifications_enabled ?? true,
           push_ride_status_enabled: data.push_ride_status_enabled ?? false,
           push_personalized_enabled: data.push_personalized_enabled ?? true,
@@ -89,15 +94,23 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       }
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       setUser(session?.user ?? null);
       if (session?.user) {
-        loadProfile(session.user.id, session.user.email);
-        supabase
-          .from('profiles')
-          .update({ last_seen_at: new Date().toISOString() })
-          .eq('id', session.user.id)
-          .then();
+        if (event === 'SIGNED_IN' || event === 'USER_UPDATED' || event === 'INITIAL_SESSION') {
+          window.setTimeout(() => {
+            loadProfile(session.user.id, session.user.email);
+            if (event === 'SIGNED_IN') {
+              supabase
+                .from('profiles')
+                .update({ last_seen_at: new Date().toISOString() })
+                .eq('id', session.user.id)
+                .then(({ error }) => {
+                  if (error) console.warn('last_seen_at update failed:', error.message);
+                });
+            }
+          }, 0);
+        }
       } else {
         setProfile(null);
         setLoading(false);
@@ -129,20 +142,20 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         data: {
           first_name: firstName.trim(),
           last_name: lastName.trim(),
-          phone: phone.trim(),
-          role: 'passenger',
+          phone_number: phone.trim(),
+          role: 'client',
         },
       },
     });
     if (error) return { error: error.message };
 
-    if (data.user) {
+    if (data.session && data.user) {
       await supabase
         .from('profiles')
         .update({
           first_name: firstName.trim(),
           last_name: lastName.trim(),
-          phone: phone.trim(),
+          phone_number: phone.trim(),
         })
         .eq('id', data.user.id);
     }

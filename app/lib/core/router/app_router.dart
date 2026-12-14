@@ -213,9 +213,13 @@ final GoRouter appRouter = GoRouter(
       path: '/fleet/category-cars',
       builder: (context, state) {
         final extra = state.extra as Map<String, dynamic>? ?? {};
-        final tier = extra['tier'] as FleetCategoryTier;
-        final cars = extra['cars'] as List<FleetVehicleItem>? ?? [];
-        final baseFare = extra['baseFare'] as double?;
+        final tier = extra['tier'] as FleetCategoryTier?;
+        if (tier == null) {
+          return const FleetSelectionScreen();
+        }
+        final rawCars = extra['cars'] as List?;
+        final cars = rawCars?.whereType<FleetVehicleItem>().toList() ?? [];
+        final baseFare = (extra['baseFare'] as num?)?.toDouble();
         return CategoryCarsScreen(
           tier: tier,
           cars: cars,

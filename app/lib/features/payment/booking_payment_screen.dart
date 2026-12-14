@@ -78,6 +78,12 @@ class _BookingPaymentScreenState extends State<BookingPaymentScreen> {
       return;
     }
 
+    if (_fareAmount <= 0 || _totalAmount <= 0) {
+      if (!mounted) return;
+      CustomToast.showError(context, 'Invalid ride fare amount');
+      return;
+    }
+
     setState(() => _isProcessing = true);
 
     try {

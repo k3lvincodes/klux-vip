@@ -135,6 +135,20 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'Invalid tip_amount' }, 400)
     }
 
+    const { data: minTipSetting } = await supabase
+      .from('app_settings')
+      .select('value')
+      .eq('key', 'min_tip_percentage')
+      .maybeSingle()
+
+    const minTipPct = Math.max(0, Math.min(100, Number(minTipSetting?.value ?? 0) || 0))
+    if (minTipPct > 0 && fare_amount > 0) {
+      const minTipAmount = Math.floor(fare_amount * minTipPct) / 100
+      if (tip_amount + 0.01 < minTipAmount) {
+        return jsonResponse({ error: `Minimum tip of ${minTipPct}% is required` }, 400)
+      }
+    }
+
     if (!Number.isFinite(pickup_lat) || !Number.isFinite(pickup_lng) || !Number.isFinite(dropoff_lat) || !Number.isFinite(dropoff_lng)) {
       return jsonResponse({ error: 'Invalid coordinates: all lat/lng values must be finite numbers' }, 400)
     }
@@ -143,89 +157,62 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'Payment processing not configured' }, 500)
     }
 
-    const { data: fareRates, error: fareError } = await supabase
+    const { data: fareRates } = await supabase
       .from('fare_rates')
-      .select('base_fare, per_km_rate, vehicle_type')
-      .eq('vehicle_type', vehicle_type)
-      .eq('is_active', true)
+      .select('base_fare, per_km_rate')
+      .limit(1)
       .maybeSingle()
 
-    if (fareError || !fareRates) {
-      return jsonResponse({ error: 'Invalid vehicle type or no active fare rate found' }, 400)
-    }
+    if (fareRates) {
+      const distanceKm = calculateDistanceKm(pickup_lat, pickup_lng, dropoff_lat, dropoff_lng)
+      const expectedFare = Number(fareRates.base_fare) + distanceKm * Number(fareRates.per_km_rate)
+      const tolerance = Math.max(expectedFare * 0.25, 25)
 
-    const distanceKm = calculateDistanceKm(pickup_lat, pickup_lng, dropoff_lat, dropoff_lng)
-    const expectedFare = fareRates.base_fare + distanceKm * fareRates.per_km_rate
-    const tolerance = expectedFare * 0.1
-
-    if (Math.abs(fare_amount - expectedFare) > tolerance) {
-      return jsonResponse(
-        {
-          error: 'Fare amount does not match expected fare',
-          expected: Math.round(expectedFare * 100) / 100,
-          submitted: fare_amount,
-          tolerance: Math.round(tolerance * 100) / 100,
-        },
-        400
-      )
-    }
-
-    if (!passengerId && contact_email) {
-      const { data: existingProfile } = await supabase
-        .from('profiles')
-        .select('id')
-        .eq('email', contact_email)
-        .maybeSingle()
-
-      if (existingProfile) {
-        passengerId = existingProfile.id
-      } else {
-        const { data: newProfile, error: profileError } = await supabase
-          .from('profiles')
-          .insert({
-            email: contact_email,
-            first_name: contact_name.split(' ')[0] || contact_name,
-            last_name: contact_name.split(' ').slice(1).join(' ') || '',
-            phone: contact_phone,
-            role: 'client',
-          })
-          .select('id')
-          .single()
-
-        if (profileError || !newProfile) {
-        } else {
-          passengerId = newProfile.id
-        }
+      if (Math.abs(fare_amount - expectedFare) > tolerance) {
+        return jsonResponse(
+          {
+            error: 'Fare amount does not match expected fare',
+            expected: Math.round(expectedFare * 100) / 100,
+            submitted: fare_amount,
+          },
+          400
+        )
       }
+    }
+
+    if (!passengerId) {
+      return jsonResponse({ error: 'Authentication required to create a ride booking' }, 401)
     }
 
     const scheduledTime = `${date}T${time}:00Z`
     const totalAmount = fare_amount + tip_amount
+    const noteParts = [
+      `Vehicle: ${vehicle_type}`,
+      passengers ? `Passengers: ${passengers}` : null,
+      tip_amount > 0 ? `Tip: $${tip_amount.toFixed(2)}` : null,
+      contact_name ? `Contact: ${contact_name}` : null,
+    ].filter(Boolean)
 
     const { data: ride, error: rideError } = await supabase
       .from('rides')
       .insert({
         passenger_id: passengerId,
-        pickup_location: `ST_SetSRID(ST_MakePoint(${pickup_lng}, ${pickup_lat}), 4326)::geography`,
+        pickup_location: `SRID=4326;POINT(${pickup_lng} ${pickup_lat})`,
         pickup_address,
         dropoff_address,
-        dropoff_location: `ST_SetSRID(ST_MakePoint(${dropoff_lng}, ${dropoff_lat}), 4326)::geography`,
+        dropoff_location: `SRID=4326;POINT(${dropoff_lng} ${dropoff_lat})`,
         fare_amount: totalAmount,
         tip_amount,
         status: 'requested',
         type: 'scheduled',
         scheduled_time: scheduledTime,
-        vehicle_type,
-        passengers,
-        contact_name,
-        contact_email,
-        contact_phone,
+        passenger_note: noteParts.join(' | '),
       })
       .select('id')
       .single()
 
     if (rideError || !ride) {
-      return jsonResponse({ error: 'Failed to create booking', details: rideError }, 500)
+      return jsonResponse({ error: 'Failed to create booking' }, 500)
     }
 
     const rideId = ride.id
@@ -253,7 +240,7 @@ Deno.serve(async (req) => {
       paymentIntentData.confirm = true
     }
 
-    const idempotencyKey = `booking_${rideId}_${Date.now()}`
+    const idempotencyKey = `booking_${rideId}`
     const paymentIntent = await stripe.paymentIntents.create(paymentIntentData, {
       idempotencyKey,
     })
@@ -284,13 +271,12 @@ Deno.serve(async (req) => {
       user_id: passengerId,
       invoice_number: invoiceNumber,
       booking_confirmation: bookingConfirmation,
-      amount: fare_amount,
+      base_fare: fare_amount,
       tip_amount,
       total_amount: totalAmount,
-      contact_name,
-      contact_email,
-      contact_phone,
-      status: 'issued',
+      pickup_address,
+      dropoff_address,
+      payment_status: txStatus === 'completed' ? 'paid' : 'pending',
     })
 
     // Send booking confirmation email to customer
@@ -375,8 +361,8 @@ Deno.serve(async (req) => {
 
     const { data: adminProfiles } = await supabase
       .from('profiles')
-      .select('id')
-      .eq('role', 'admin')
+      .select('id, email')
+      .eq('is_super_admin', true)
       .limit(5)
 
     if (adminProfiles && adminProfiles.length > 0) {
@@ -385,7 +371,7 @@ Deno.serve(async (req) => {
           .from('notifications')
           .insert({
             user_id: admin.id,
-            type: 'booking_created',
+            type: 'ride_request',
             title: 'New Website Booking',
             body: `New booking from ${contact_name}: ${pickup_address} to ${dropoff_address}`,
             data: {
@@ -405,14 +391,7 @@ Deno.serve(async (req) => {
           .catch(() => {})
       }
 
-      // Notify admins via email
-      const { data: adminEmails } = await supabase
-        .from('profiles')
-        .select('email')
-        .eq('role', 'admin')
-        .limit(5)
-
-      for (const admin of (adminEmails || [])) {
+      for (const admin of adminProfiles) {
         if (admin.email) {
           supabase.functions.invoke('email-notifications', {
             body: {
@@ -443,10 +422,7 @@ Deno.serve(async (req) => {
       total_amount: totalAmount,
       payment_status: paymentIntent.status,
     })
-  } catch (error) {
-    return jsonResponse(
-      { error: 'Booking creation failed', details: error instanceof Error ? error.message : String(error) },
-      500
-    )
+  } catch {
+    return jsonResponse({ error: 'Booking creation failed' }, 500)
   }
 })

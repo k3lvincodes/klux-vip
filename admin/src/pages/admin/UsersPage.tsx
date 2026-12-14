@@ -1,3 +1,4 @@
+import { escapeCsvCell } from '../../utils/csv';
 import { useEffect, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
@@ -146,7 +147,7 @@ export default function UsersPage() {
       return [p.id.slice(0, 8), name, p.email, joined, p.total_rides, statusConfig[status].label];
     });
 
-    const csv = [headers, ...rows].map((r) => r.map((c) => `"${c}"`).join(',')).join('\n');
+    const csv = [headers, ...rows].map((r) => r.map(escapeCsvCell).join(',')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

@@ -339,6 +339,28 @@ Deno.serve(async (req) => {
   }
 
   try {
+    const authHeader = req.headers.get('authorization')
+    const token = authHeader?.replace(/^Bearer\s+/i, '').trim()
+    const supabaseUrl = Deno.env.get('SUPABASE_URL')
+    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+    if (!token || !supabaseUrl || !supabaseServiceKey) {
+      return new Response(
+        JSON.stringify({ error: 'Authentication required' }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } }
+      )
+    }
+    if (token !== supabaseServiceKey) {
+      const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2')
+      const sb = createClient(supabaseUrl, supabaseServiceKey)
+      const { data: authData, error: authErr } = await sb.auth.getUser(token)
+      if (authErr || !authData?.user) {
+        return new Response(
+          JSON.stringify({ error: 'Unauthorized' }),
+          { status: 401, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+    }
+
     const { type, to, data } = await req.json() as EmailRequest
 
     if (!type || !to) {

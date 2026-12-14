@@ -336,7 +336,7 @@ export default function AdminLogin() {
           </form>
 
           <div className="al-footer">
-            <a href="/">← Back to kenicktransportation.com</a>
+            <a href="https://kenicktransportation.com">← Back to kenicktransportation.com</a>
           </div>
         </div>
       </div>

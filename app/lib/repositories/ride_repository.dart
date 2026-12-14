@@ -37,30 +37,29 @@ class RideRepository {
 
       final requestId = response['id'] as String;
 
-      // Trigger booking confirmation (mandatory email + SMS if enabled in settings).
-      try {
-        await _supabase.functions.invoke(
-          'booking-confirmation',
-          body: {'ride_request_id': requestId},
-        );
-      } catch (_) {
-        // Best-effort invocation; DB webhook fallback handles retries idempotently.
-      }
-
+      // Trigger booking confirmation & instant matchmaker in parallel
+      final tasks = <Future<void>>[
+        _supabase.functions
+            .invoke('booking-confirmation', body: {'ride_request_id': requestId})
+            .then((_) {})
+            .catchError((_) {}),
+      ];
       if (type == 'instant') {
-        try {
-          await _supabase.functions.invoke(
-            'matchmaker',
-            body: {
-              'ride_id': requestId,
-              'pickup_lat': pickupLat,
-              'pickup_lng': pickupLng,
-            },
-          );
-        } catch (_) {
-          // Matchmaker invocation is best-effort; ignore failures.
-        }
+        tasks.add(
+          _supabase.functions
+              .invoke(
+                'matchmaker',
+                body: {
+                  'ride_id': requestId,
+                  'pickup_lat': pickupLat,
+                  'pickup_lng': pickupLng,
+                },
+              )
+              .then((_) {})
+              .catchError((_) {}),
+        );
       }
+      await Future.wait(tasks);
 
       return requestId;
     } catch (e) {
@@ -164,8 +163,9 @@ class RideRepository {
           'p_reason': ?reason,
         });
         return;
-      } catch (_) {
-        // Fallback to direct table updates if RPC is not deployed yet
+      } on PostgrestException catch (e) {
+        final isMissingRpc = e.code == 'PGRST202' || e.code == '42883';
+        if (!isMissingRpc) rethrow;
       }
 
       await _supabase
@@ -176,15 +176,13 @@ class RideRepository {
           })
           .eq('id', rideId);
 
-      try {
-        await _supabase
-            .from('rides')
-            .update({
-              'status': 'cancelled',
-              'cancelled_reason': ?reason,
-            })
-            .eq('id', rideId);
-      } catch (_) {}
+      await _supabase
+          .from('rides')
+          .update({
+            'status': 'cancelled',
+            'cancelled_reason': ?reason,
+          })
+          .eq('id', rideId);
     } catch (e) {
       throw Exception('Failed to cancel ride: $e');
     }

@@ -62,14 +62,17 @@ function loadGooglePlacesSdk(): Promise<boolean> {
 
   googleLoadPromise = new Promise<boolean>((resolve) => {
     let settled = false;
-    const finish = (ok: boolean) => {
+    const finish = (ok: boolean, permanentFailure = false) => {
       if (settled) return;
       settled = true;
-      if (!ok) googlePlacesUnavailable = true;
+      if (!ok) {
+        googleLoadPromise = null;
+        if (permanentFailure) googlePlacesUnavailable = true;
+      }
       resolve(ok);
     };
 
-    const timeout = window.setTimeout(() => finish(false), 2000);
+    const timeout = window.setTimeout(() => finish(false, false), 4000);
 
     const existingScript = document.querySelector<HTMLScriptElement>(
       'script[src*="maps.googleapis.com/maps/api/js"]'
@@ -147,8 +150,8 @@ export function getInstantPrefixSuggestions(query: string): LocationSuggestion[]
  */
 export async function resolveLocationCoordinates(
   suggestion: LocationSuggestion
-): Promise<LocationSuggestion> {
-  if (suggestion.lat !== 0 || suggestion.lng !== 0) {
+): Promise<LocationSuggestion | null> {
+  if (Number.isFinite(suggestion.lat) && Number.isFinite(suggestion.lng) && (suggestion.lat !== 0 || suggestion.lng !== 0)) {
     return suggestion;
   }
 
@@ -174,7 +177,7 @@ export async function resolveLocationCoordinates(
           resolve(null);
         }
       });
-      if (coords) {
+      if (coords && (coords.lat !== 0 || coords.lng !== 0)) {
         return { ...suggestion, lat: coords.lat, lng: coords.lng };
       }
     } catch {
@@ -192,14 +195,18 @@ export async function resolveLocationCoordinates(
       const data = await res.json();
       const coords = data?.features?.[0]?.geometry?.coordinates;
       if (Array.isArray(coords) && coords.length >= 2) {
-        return { ...suggestion, lng: Number(coords[0]), lat: Number(coords[1]) };
+        const lng = Number(coords[0]);
+        const lat = Number(coords[1]);
+        if (Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)) {
+          return { ...suggestion, lng, lat };
+        }
       }
     }
   } catch {
     // ignore
   }
 
-  return suggestion;
+  return null;
 }
 
 /**

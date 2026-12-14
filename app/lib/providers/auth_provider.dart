@@ -77,9 +77,9 @@ class AuthProvider extends ChangeNotifier {
         if (_cachedUser != null) _updateLastSeen(_cachedUser!.id);
       } else {
         const storage = FlutterSecureStorage();
-        final sessionJson = await storage.read(key: 'bio_session');
+        final refreshToken = await storage.read(key: 'bio_session');
         final storedAtStr = await storage.read(key: 'bio_session_time');
-        if (sessionJson != null && storedAtStr != null) {
+        if (refreshToken != null && storedAtStr != null) {
           final storedAt = DateTime.parse(storedAtStr);
           final sessionAge = DateTime.now().difference(storedAt);
           if (sessionAge > const Duration(days: 7)) {
@@ -87,7 +87,7 @@ class AuthProvider extends ChangeNotifier {
             await storage.delete(key: 'bio_session_time');
           } else {
             try {
-              await _supabase.auth.setSession(sessionJson);
+              await _supabase.auth.setSession(refreshToken);
               _cachedUser = _supabase.auth.currentUser;
               if (_cachedUser != null) {
                 _userRole = _cachedUser?.userMetadata?['role'] as String?;
@@ -222,9 +222,8 @@ class AuthProvider extends ChangeNotifier {
 
       if (response.session?.refreshToken != null) {
         const storage = FlutterSecureStorage();
-        final sessionData = jsonEncode(response.session!.toJson());
         final storedAt = DateTime.now().toIso8601String();
-        await storage.write(key: 'bio_session', value: sessionData);
+        await storage.write(key: 'bio_session', value: response.session!.refreshToken!);
         await storage.write(key: 'bio_session_time', value: storedAt);
       }
 
@@ -313,6 +312,10 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<bool> updateUserRole(String role) async {
+    if (_userRole != null && _userRole!.isNotEmpty) {
+      _setError('Role cannot be changed after onboarding.');
+      return false;
+    }
     try {
       _setLoading(true);
       _setError(null);
@@ -337,6 +340,9 @@ class AuthProvider extends ChangeNotifier {
   Future<void> signOut() async {
     try {
       _setLoading(true);
+      const storage = FlutterSecureStorage();
+      await storage.delete(key: 'bio_session');
+      await storage.delete(key: 'bio_session_time');
       await _supabase.auth.signOut();
       _cachedUser = null;
       _userRole = null;

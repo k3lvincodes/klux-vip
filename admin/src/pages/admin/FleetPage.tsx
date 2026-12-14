@@ -1,3 +1,4 @@
+import { escapeCsvCell } from '../../utils/csv';
 import { useEffect, useState, useMemo, useRef } from 'react';
 import { 
   Search, 
@@ -440,20 +441,48 @@ export default function FleetPage() {
   };
 
   const handleSave = async () => {
-    if (!form.make || !form.model || !form.year) return;
+    const make = String(form.make || '').trim();
+    const model = String(form.model || '').trim();
+    const yearNum = Number(form.year);
+    const maxYear = new Date().getFullYear() + 1;
+    if (!make || !model || !Number.isInteger(yearNum) || yearNum < 1980 || yearNum > maxYear) {
+      setError(`Please enter a valid make, model, and year (1980–${maxYear}).`);
+      return;
+    }
     setSaving(true);
     try {
-      const parsedMaxPassengers =
-        form.max_passengers !== '' && form.max_passengers !== null && form.max_passengers !== undefined
-          ? Math.max(1, parseInt(String(form.max_passengers), 10) || 1)
-          : null;
+      const rawMax = form.max_passengers;
+      let parsedMaxPassengers: number | null = null;
+      if (rawMax !== '' && rawMax !== null && rawMax !== undefined) {
+        const n = parseInt(String(rawMax), 10);
+        if (Number.isNaN(n) || n < 1 || n > 60) {
+          setError('Max passengers must be between 1 and 60.');
+          setSaving(false);
+          return;
+        }
+        parsedMaxPassengers = n;
+      }
+      const seenAmenities = new Set<string>();
+      const normalizedFeatures = String(form.features || '')
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => {
+          if (!line) return false;
+          const lower = line.toLowerCase();
+          if (seenAmenities.has(lower)) return false;
+          seenAmenities.add(lower);
+          return true;
+        })
+        .slice(0, 30)
+        .join('\n');
+
       const payload: Record<string, any> = {
-        make: form.make,
-        model: form.model,
-        year: form.year,
+        make,
+        model,
+        year: yearNum,
         max_passengers: parsedMaxPassengers,
         image_url: form.image_url || null,
-        features: form.features || '',
+        features: normalizedFeatures,
         category: form.category || 'None',
       };
 
@@ -531,12 +560,13 @@ export default function FleetPage() {
 
       // Assign and activate in public.vehicles for this chauffeur
       if (req.chauffeur_id) {
-        await supabase
+        const { error: deactivateError } = await supabase
           .from('vehicles')
           .update({ is_active: false })
           .eq('driver_id', req.chauffeur_id);
+        if (deactivateError) throw deactivateError;
 
-        await supabase.from('vehicles').insert({
+        const { error: vehicleInsertError } = await supabase.from('vehicles').insert({
           driver_id: req.chauffeur_id,
           make: req.make,
           model: req.model,
@@ -547,6 +577,7 @@ export default function FleetPage() {
           fleet_car_id: newFleetCar?.id || null,
           images: [],
         });
+        if (vehicleInsertError) throw vehicleInsertError;
       }
 
       fetchData();
@@ -574,7 +605,7 @@ export default function FleetPage() {
     if (activeTab === 'fleet') {
       const headers = ['Make', 'Model', 'Year', 'Assigned Chauffeurs', 'Featured on App', 'Features'];
       const rows = filteredCars.map((c) => [c.make, c.model, c.year, c.chauffeur_count, c.is_featured ? 'Yes' : 'No', c.features || '']);
-      const csv = [headers, ...rows].map((r) => r.map((c) => `"${c}"`).join(',')).join('\n');
+      const csv = [headers, ...rows].map((r) => r.map(escapeCsvCell).join(',')).join('\n');
       const blob = new Blob([csv], { type: 'text/csv' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -587,7 +618,7 @@ export default function FleetPage() {
     } else {
       const headers = ['Chauffeur', 'Make', 'Model', 'Year', 'License Plate', 'Color', 'Status'];
       const rows = filteredRequests.map((r) => [r.chauffeur_name, r.make, r.model, r.year, r.license_plate, r.color, r.status]);
-      const csv = [headers, ...rows].map((r) => r.map((c) => `"${c}"`).join(',')).join('\n');
+      const csv = [headers, ...rows].map((r) => r.map(escapeCsvCell).join(',')).join('\n');
       const blob = new Blob([csv], { type: 'text/csv' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');

@@ -90,18 +90,25 @@ export default function LeaveReviewModal({ isOpen, onClose, onSubmit }: LeaveRev
       // localStorage fallback ignore
     }
 
-    // Attempt optional Supabase persist in client_reviews or contact_submissions
+    // Persist review to Supabase client_reviews (status='pending' enforced by RLS)
     try {
-      await supabase.from('client_reviews').insert({
-        name: trimmedName,
+      const { error: insertError } = await supabase.from('client_reviews').insert({
+        name: trimmedName.slice(0, 80),
         rating,
         service_type: service,
-        review_text: trimmedText,
+        review_text: trimmedText.slice(0, 1000),
         email: email.trim() || null,
-        created_at: new Date().toISOString(),
+        status: 'pending',
       });
+      if (insertError) {
+        setError('Unable to submit review right now. Please try again later.');
+        setIsSubmitting(false);
+        return;
+      }
     } catch {
-      // Ignore if table or policy does not exist, local copy is already saved
+      setError('Unable to submit review right now. Please try again later.');
+      setIsSubmitting(false);
+      return;
     }
 
     setIsSubmitting(false);

@@ -1,3 +1,4 @@
+import { escapeCsvCell } from '../../utils/csv';
 import { useEffect, useState, useMemo } from 'react';
 import { 
   Search, 
@@ -167,7 +168,7 @@ export default function RidesPage() {
       statusLabel(r.status),
       new Date(r.created_at).toLocaleString(),
     ]);
-    const csv = [headers, ...rows].map((r) => r.map((c) => `"${c}"`).join(',')).join('\n');
+    const csv = [headers, ...rows].map((r) => r.map(escapeCsvCell).join(',')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

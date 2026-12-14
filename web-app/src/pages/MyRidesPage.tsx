@@ -17,26 +17,34 @@ interface RideRow {
 
 export default function MyRidesPage() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [rides, setRides] = useState<RideRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
+    if (authLoading) return;
     if (!user) {
-      setLoading(false);
+      navigate('/auth', { state: { from: '/rides' }, replace: true });
       return;
     }
+    setLoading(true);
+    setErrorMsg('');
     supabase
       .from('ride_requests')
       .select('id, pickup_address, dropoff_address, fare_amount, status, type, scheduled_time, created_at')
       .eq('passenger_id', user.id)
       .order('created_at', { ascending: false })
       .limit(30)
-      .then(({ data }) => {
-        setRides((data as RideRow[]) || []);
+      .then(({ data, error }) => {
+        if (error) {
+          setErrorMsg('Unable to load your rides. Please try again.');
+        } else {
+          setRides((data as RideRow[]) || []);
+        }
         setLoading(false);
       });
-  }, [user]);
+  }, [user, authLoading, navigate]);
 
   return (
     <div className="kw-shell">
@@ -59,6 +67,10 @@ export default function MyRidesPage() {
         {loading ? (
           <div className="kw-card" style={{ textAlign: 'center', color: 'var(--kw-text-muted)' }}>
             Loading your rides...
+          </div>
+        ) : errorMsg ? (
+          <div className="kw-card" role="alert" style={{ textAlign: 'center', padding: 32, color: 'var(--kw-error)' }}>
+            {errorMsg}
           </div>
         ) : rides.length === 0 ? (
           <div className="kw-card" style={{ textAlign: 'center', padding: 32 }}>

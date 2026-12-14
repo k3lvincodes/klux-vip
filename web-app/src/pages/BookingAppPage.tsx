@@ -91,7 +91,7 @@ export default function BookingAppPage() {
   const [rightPanelMode, setRightPanelMode] = useState<'overview' | 'map'>('overview');
   const [mapPickingField, setMapPickingField] = useState<'pickup' | 'dropoff'>('pickup');
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = new Date().toLocaleDateString('en-CA');
   const [rideDate, setRideDate] = useState(todayIso);
   const [rideTime, setRideTime] = useState('20:05');
   const [returnDate, setReturnDate] = useState(todayIso);
@@ -128,9 +128,27 @@ export default function BookingAppPage() {
   const [confirmedRideId, setConfirmedRideId] = useState<string | null>(null);
 
   useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem('kenick_booking_draft');
+      if (saved) {
+        const d = JSON.parse(saved);
+        if (d.pickupQuery) setPickupQuery(d.pickupQuery);
+        if (d.dropoffQuery) setDropoffQuery(d.dropoffQuery);
+        if (d.pickupLocation) setPickupLocation(d.pickupLocation);
+        if (d.dropoffLocation) setDropoffLocation(d.dropoffLocation);
+        if (d.rideDate) setRideDate(d.rideDate);
+        if (d.rideTime) setRideTime(d.rideTime);
+        if (d.rideType) setRideType(d.rideType);
+        if (d.step && d.step !== 'success') setStep(d.step);
+        sessionStorage.removeItem('kenick_booking_draft');
+      }
+    } catch {
+      // ignore storage errors
+    }
+
     getMinTipPercentage().then((minPct) => {
       setMinTipPercent(minPct);
-      setSelectedTipPercent(minPct);
+      setSelectedTipPercent((prev) => (prev < minPct ? minPct : prev));
     });
   }, []);
 
@@ -139,9 +157,10 @@ export default function BookingAppPage() {
       setLoadingFleet(true);
       getAllFleetCarsWithChauffeurStatus()
         .then((cars) => setFleetCars(cars))
+        .catch(() => toast.error('Failed to load fleet vehicles. Please try again.'))
         .finally(() => setLoadingFleet(false));
     }
-  }, [step, fleetCars.length]);
+  }, [step, fleetCars.length, toast]);
 
   const baseFare = useMemo(() => {
     if (rideType === 'By-the-hour') {
@@ -168,7 +187,7 @@ export default function BookingAppPage() {
   const selectedTipAmount = useMemo(() => {
     if (isCustomTip) {
       const parsed = parseFloat(customTipText);
-      return Number.isFinite(parsed) ? parsed : 0;
+      return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
     }
     return Number(((tierFare * selectedTipPercent) / 100).toFixed(2));
   }, [isCustomTip, customTipText, tierFare, selectedTipPercent]);
@@ -208,6 +227,19 @@ export default function BookingAppPage() {
 
   const handleStep1Continue = () => {
     if (!canContinueStep1) return;
+    if (!pickupLocation || (pickupLocation.lat === 0 && pickupLocation.lng === 0)) {
+      toast.error('Please select a valid pickup address from suggestions or the map');
+      return;
+    }
+    if (rideType !== 'By-the-hour' && (!dropoffLocation || (dropoffLocation.lat === 0 && dropoffLocation.lng === 0))) {
+      toast.error('Please select a valid destination from suggestions or the map');
+      return;
+    }
+    const scheduledCheck = new Date(`${rideDate}T${rideTime}:00`);
+    if (Number.isNaN(scheduledCheck.getTime()) || scheduledCheck.getTime() < Date.now() - 5 * 60 * 1000) {
+      toast.error('Please select a pickup date and time in the future');
+      return;
+    }
     if (rideType !== 'By-the-hour') {
       if (isAirportAddress(dropoffQuery)) {
         setAirportType('dropoff');
@@ -227,8 +259,35 @@ export default function BookingAppPage() {
 
   const handleBookNow = async () => {
     if (!user) {
+      try {
+        sessionStorage.setItem(
+          'kenick_booking_draft',
+          JSON.stringify({
+            pickupQuery,
+            dropoffQuery,
+            pickupLocation,
+            dropoffLocation,
+            rideDate,
+            rideTime,
+            rideType,
+            step,
+          })
+        );
+      } catch {
+        // ignore
+      }
       toast.info('Please sign in to complete your reservation');
       navigate('/auth', { state: { from: '/' } });
+      return;
+    }
+    if (!pickupLocation || (pickupLocation.lat === 0 && pickupLocation.lng === 0)) {
+      toast.error('Please select a valid pickup address');
+      setStep('book');
+      return;
+    }
+    if (rideType !== 'By-the-hour' && (!dropoffLocation || (dropoffLocation.lat === 0 && dropoffLocation.lng === 0))) {
+      toast.error('Please select a valid destination');
+      setStep('book');
       return;
     }
     if (!isTipValid) {
@@ -246,6 +305,13 @@ export default function BookingAppPage() {
           }]`
         );
       }
+      if (rideType === 'Round trip') {
+        notes.push(`Return: ${returnDate} ${returnTime}`);
+      } else if (rideType === 'Event') {
+        notes.push(`Event: ${selectedEventType === 'Other' && customEvent.trim() ? customEvent.trim() : selectedEventType}`);
+      } else if (rideType === 'By-the-hour') {
+        notes.push(`Hourly: ${byTheHourDuration}h`);
+      }
       if (guestName.trim()) {
         notes.push(`Passenger: ${guestName.trim()}${guestPhone.trim() ? ` (${guestPhone.trim()})` : ''}`);
       }
@@ -258,23 +324,31 @@ export default function BookingAppPage() {
         `Gratuity: $${selectedTipAmount.toFixed(2)} (${isCustomTip ? 'Custom' : `${selectedTipPercent}%`})`
       );
 
-      const pLat = pickupLocation?.lat ?? 39.7684;
-      const pLng = pickupLocation?.lng ?? -86.1581;
-      const dLat = dropoffLocation?.lat ?? 39.7173;
-      const dLng = dropoffLocation?.lng ?? -86.2944;
-      const scheduledIso = new Date(`${rideDate}T${rideTime}:00`).toISOString();
+      const pLat = pickupLocation.lat;
+      const pLng = pickupLocation.lng;
+      const dLat = dropoffLocation?.lat ?? pickupLocation.lat;
+      const dLng = dropoffLocation?.lng ?? pickupLocation.lng;
+      const scheduledDate = new Date(`${rideDate}T${rideTime}:00`);
+      const scheduledIso = scheduledDate.toISOString();
+      const isImmediate = rideType === 'One way' && scheduledDate.getTime() - Date.now() <= 15 * 60 * 1000;
+      const dbBookingType =
+        rideType === 'Event' || rideType === 'Out of state'
+          ? 'special'
+          : isImmediate
+          ? 'instant'
+          : 'scheduled';
 
       const { data, error } = await supabase
         .from('ride_requests')
         .insert({
           passenger_id: user.id,
-          pickup_location: `POINT(${pLng} ${pLat})`,
+          pickup_location: `SRID=4326;POINT(${pLng} ${pLat})`,
           pickup_address: pickupQuery || 'Pickup Location',
-          dropoff_location: `POINT(${dLng} ${dLat})`,
+          dropoff_location: `SRID=4326;POINT(${dLng} ${dLat})`,
           dropoff_address:
             rideType === 'By-the-hour' ? `Hourly Service (${byTheHourDuration}h)` : dropoffQuery || 'Destination',
           fare_amount: totalWithTip,
-          type: rideType === 'One way' ? 'instant' : 'schedule',
+          type: dbBookingType,
           scheduled_time: scheduledIso,
           passenger_note: notes.join(' | '),
           status: 'pending',
@@ -284,16 +358,20 @@ export default function BookingAppPage() {
 
       if (error) throw error;
 
-      supabase.functions
-        .invoke('booking-confirmation', { body: { ride_request_id: data.id } })
-        .catch(() => {});
+      const { error: confirmErr } = await supabase.functions.invoke('booking-confirmation', {
+        body: { ride_request_id: data.id },
+      });
+      if (confirmErr) {
+        console.warn('Confirmation dispatch warning:', confirmErr.message);
+      }
 
-      if (rideType === 'One way') {
-        supabase.functions
-          .invoke('matchmaker', {
-            body: { ride_id: data.id, pickup_lat: pLat, pickup_lng: pLng },
-          })
-          .catch(() => {});
+      if (isImmediate) {
+        const { error: matchErr } = await supabase.functions.invoke('matchmaker', {
+          body: { ride_id: data.id, pickup_lat: pLat, pickup_lng: pLng },
+        });
+        if (matchErr) {
+          console.warn('Matchmaker warning:', matchErr.message);
+        }
       }
 
       setConfirmedRideId(data.id);

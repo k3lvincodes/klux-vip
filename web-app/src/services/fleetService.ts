@@ -66,61 +66,63 @@ export function normalizeCategory(raw?: string | null): ExperienceCategoryName |
 }
 
 export async function getAllFleetCarsWithChauffeurStatus(): Promise<FleetVehicleItem[]> {
-  try {
-    const { data: vehicleRows } = await supabase
-      .from('vehicles')
-      .select('id, fleet_car_id, make, model, driver_id, is_active')
-      .eq('is_active', true)
-      .not('driver_id', 'is', null)
-      .is('deleted_at', null);
+  const { data: vehicleRows, error: vehicleError } = await supabase
+    .from('vehicles')
+    .select('id, fleet_car_id, make, model, driver_id, is_active')
+    .eq('is_active', true)
+    .not('driver_id', 'is', null)
+    .is('deleted_at', null);
 
-    const assignedFleetIds = new Set<string>();
-    const assignedModels = new Set<string>();
-
-    (vehicleRows || []).forEach((v) => {
-      if (v.fleet_car_id) assignedFleetIds.add(v.fleet_car_id);
-      const make = (v.make || '').trim().toLowerCase();
-      const model = (v.model || '').trim().toLowerCase();
-      if (make && model) assignedModels.add(`${make} ${model}`);
-    });
-
-    const { data: fleetRows, error } = await supabase
-      .from('fleet_cars')
-      .select('id, make, model, year, max_passengers, image_url, features, category, is_available, is_featured')
-      .eq('is_available', true)
-      .is('deleted_at', null)
-      .order('is_featured', { ascending: false })
-      .order('created_at', { ascending: false });
-
-    if (error || !fleetRows) return [];
-
-    const items: FleetVehicleItem[] = [];
-    for (const f of fleetRows) {
-      const category = normalizeCategory(f.category);
-      if (!category) continue;
-
-      const make = f.make || 'VIP';
-      const model = f.model || 'Vehicle';
-      const norm = `${make.trim().toLowerCase()} ${model.trim().toLowerCase()}`;
-      const hasChauffeur = assignedFleetIds.has(f.id) || assignedModels.has(norm);
-
-      items.push({
-        id: f.id,
-        name: `${make} ${model}`,
-        make,
-        model,
-        year: Number(f.year) || 2024,
-        maxPassengers: typeof f.max_passengers === 'number' ? f.max_passengers : null,
-        imageUrl: f.image_url || null,
-        category,
-        hasDriverAssigned: hasChauffeur,
-        features: f.features || '',
-      });
-    }
-    return items;
-  } catch {
-    return [];
+  if (vehicleError) {
+    throw vehicleError;
   }
+
+  const assignedFleetIds = new Set<string>();
+  const assignedModels = new Set<string>();
+
+  (vehicleRows || []).forEach((v) => {
+    if (v.fleet_car_id) assignedFleetIds.add(v.fleet_car_id);
+    const make = (v.make || '').trim().toLowerCase();
+    const model = (v.model || '').trim().toLowerCase();
+    if (make && model) assignedModels.add(`${make} ${model}`);
+  });
+
+  const { data: fleetRows, error } = await supabase
+    .from('fleet_cars')
+    .select('id, make, model, year, max_passengers, image_url, features, category, is_available, is_featured')
+    .eq('is_available', true)
+    .is('deleted_at', null)
+    .order('is_featured', { ascending: false })
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    throw error;
+  }
+
+  const items: FleetVehicleItem[] = [];
+  for (const f of fleetRows || []) {
+    const category = normalizeCategory(f.category);
+    if (!category) continue;
+
+    const make = f.make || 'VIP';
+    const model = f.model || 'Vehicle';
+    const norm = `${make.trim().toLowerCase()} ${model.trim().toLowerCase()}`;
+    const hasChauffeur = assignedFleetIds.has(f.id) || assignedModels.has(norm);
+
+    items.push({
+      id: f.id,
+      name: `${make} ${model}`,
+      make,
+      model,
+      year: Number(f.year) || 2024,
+      maxPassengers: typeof f.max_passengers === 'number' ? f.max_passengers : null,
+      imageUrl: f.image_url || null,
+      category,
+      hasDriverAssigned: hasChauffeur,
+      features: f.features || '',
+    });
+  }
+  return items;
 }
 
 export async function getMinTipPercentage(): Promise<number> {

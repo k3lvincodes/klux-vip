@@ -46,11 +46,25 @@ Deno.serve(async (req) => {
   }
 
   const authHeader = req.headers.get('authorization')
-  if (!authHeader) {
+  const token = authHeader?.replace(/^Bearer\s+/i, '').trim()
+  if (!token) {
     return new Response(
       JSON.stringify({ error: 'Authentication required' }),
       { status: 401, headers: { 'Content-Type': 'application/json' } }
     )
+  }
+
+  let callerId: string | null = null
+  const isServiceRole = token === supabaseServiceKey
+  if (!isServiceRole) {
+    const { data: authData, error: authErr } = await supabase.auth.getUser(token)
+    if (authErr || !authData?.user) {
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized' }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } }
+      )
+    }
+    callerId = authData.user.id
   }
 
   try {
@@ -66,15 +80,29 @@ Deno.serve(async (req) => {
 
     const { data: ride, error: rideError } = await supabase
       .from('rides')
-      .select('driver_id, pickup_address, dropoff_address, fare_amount, passenger:profiles(first_name)')
+      .select('passenger_id, driver_id, pickup_address, dropoff_address, fare_amount, passenger:profiles(first_name)')
       .eq('id', ride_id)
       .single()
 
     if (rideError) {
       return new Response(
-        JSON.stringify({ error: 'Ride not found', details: rideError }),
+        JSON.stringify({ error: 'Ride not found' }),
         { status: 404, headers: { 'Content-Type': 'application/json' } }
       )
+    }
+
+    if (!isServiceRole && callerId && ride.passenger_id !== callerId) {
+      const { data: callerProfile } = await supabase
+        .from('profiles')
+        .select('is_super_admin')
+        .eq('id', callerId)
+        .maybeSingle()
+      if (callerProfile?.is_super_admin !== true) {
+        return new Response(
+          JSON.stringify({ error: 'Forbidden' }),
+          { status: 403, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
     }
 
     if (ride.driver_id) {
@@ -147,7 +175,7 @@ Deno.serve(async (req) => {
       )
     }
 
-    const { error: assignError } = await supabase
+    const { data: assignedRide, error: assignError } = await supabase
       .from('rides')
       .update({
         driver_id: selectedDriver.user_id,
@@ -155,11 +183,13 @@ Deno.serve(async (req) => {
       })
       .eq('id', ride_id)
       .is('driver_id', null)
+      .select('id')
+      .maybeSingle()
 
-    if (assignError) {
+    if (assignError || !assignedRide) {
       return new Response(
-        JSON.stringify({ error: 'Failed to accept ride', details: assignError }),
-        { status: 500, headers: { 'Content-Type': 'application/json' } }
+        JSON.stringify({ error: 'Failed to assign ride (it may have already been accepted)' }),
+        { status: assignError ? 500 : 409, headers: { 'Content-Type': 'application/json' } }
       )
     }
 

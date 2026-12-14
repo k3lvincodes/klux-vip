@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
 
     let event: Stripe.Event
     try {
-      event = stripe.webhooks.constructEvent(rawBody, signature, whSecret)
+      event = await stripe.webhooks.constructEventAsync(rawBody, signature, whSecret)
     } catch (err) {
       return new Response(JSON.stringify({ error: 'Invalid signature' }), { status: 401 })
     }
@@ -47,16 +47,23 @@ Deno.serve(async (req) => {
       .eq('stripe_event_id', eventId)
       .maybeSingle()
 
-    if (existing) {
+    if (existing && existing.status === 'completed') {
       return new Response(JSON.stringify({ received: true, duplicate: true }), { status: 200 })
     }
 
-    await supabase.from('stripe_events').insert({
-      stripe_event_id: eventId,
-      type: eventType,
-      related_object: (event.data.object as any)?.id,
-      status: 'processing',
-    })
+    if (existing) {
+      await supabase
+        .from('stripe_events')
+        .update({ status: 'processing', error: null })
+        .eq('id', existing.id)
+    } else {
+      await supabase.from('stripe_events').insert({
+        stripe_event_id: eventId,
+        type: eventType,
+        related_object: (event.data.object as any)?.id,
+        status: 'processing',
+      })
+    }
 
     try {
       await handleEvent(event)
@@ -123,24 +130,11 @@ async function handlePaymentIntentSucceeded(pi: any): Promise<void> {
       .eq('id', tx.id)
   }
 
-  const { data: ride } = await supabase
-    .from('rides')
-    .select('status')
-    .eq('id', rideId)
-    .single()
-
-  if (ride && ride.status !== 'completed') {
-    await supabase
-      .from('rides')
-      .update({ status: 'completed' })
-      .eq('id', rideId)
-  }
-
   // Send admin payment notification emails
   const { data: adminProfiles } = await supabase
     .from('profiles')
     .select('email')
-    .eq('role', 'admin')
+    .eq('is_super_admin', true)
     .limit(5)
 
   for (const admin of (adminProfiles || [])) {
@@ -203,6 +197,9 @@ async function handleChargeRefunded(charge: any): Promise<void> {
     .from('transactions')
     .select('id, ride_id, user_id, amount')
     .eq('stripe_payment_intent_id', piId)
+    .eq('type', 'ride_payment')
+    .order('created_at', { ascending: false })
+    .limit(1)
     .maybeSingle()
 
   if (!tx) {
@@ -210,15 +207,13 @@ async function handleChargeRefunded(charge: any): Promise<void> {
   }
 
   const refundAmount = (charge.amount_refunded ?? charge.amount) / 100
+  const isFullRefund = refundAmount >= Number(tx.amount ?? 0)
 
-  await supabase.from('transactions').insert({
-    ride_id: tx.ride_id,
-    user_id: tx.user_id,
-    payer_id: tx.user_id,
-    amount: refundAmount,
-    type: 'ride_payment',
-    status: 'completed',
-    stripe_payment_intent_id: piId,
-  })
+  await supabase
+    .from('transactions')
+    .update({
+      status: isFullRefund ? 'cancelled' : 'completed',
+    })
+    .eq('id', tx.id)
 
 }

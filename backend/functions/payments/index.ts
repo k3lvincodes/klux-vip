@@ -67,6 +67,16 @@ Deno.serve(async (req) => {
           return jsonResponse({ error: 'Unauthorized' }, 403)
         }
 
+        const { data: callerProfile } = await supabase
+          .from('profiles')
+          .select('stripe_customer_id')
+          .eq('id', callerId)
+          .maybeSingle()
+
+        if (callerProfile?.stripe_customer_id && callerProfile.stripe_customer_id !== customer_id) {
+          return jsonResponse({ error: 'Invalid customer_id' }, 403)
+        }
+
         const [paymentMethod, setupIntent] = await Promise.all([
           stripe.paymentMethods.retrieve(payment_method_id),
           stripe.setupIntents.create({
@@ -110,7 +120,7 @@ Deno.serve(async (req) => {
 
         const { data: ride, error: rideError } = await supabase
           .from('rides')
-          .select('status, fare_amount')
+          .select('status, fare_amount, passenger_id')
           .eq('id', ride_id)
           .single()
 
@@ -118,34 +128,42 @@ Deno.serve(async (req) => {
           return jsonResponse({ error: 'Ride not found' }, 404)
         }
 
-        if (ride.fare_amount != null && Math.round(amount * 100) !== Math.round(ride.fare_amount * 100)) {
+        if (ride.passenger_id !== callerId) {
+          return jsonResponse({ error: 'Unauthorized' }, 403)
+        }
+
+        const authoritativeAmount = ride.fare_amount != null ? Number(ride.fare_amount) : Number(amount)
+        if (!Number.isFinite(authoritativeAmount) || authoritativeAmount <= 0) {
+          return jsonResponse({ error: 'Invalid ride fare amount' }, 400)
+        }
+
+        if (ride.fare_amount != null && Math.round(amount * 100) !== Math.round(authoritativeAmount * 100)) {
           return jsonResponse({ error: 'Amount mismatch' }, 400)
         }
 
         let pmId = payment_method_id
 
-        const idempotencyKey = `ride_auth_${ride_id}_${Date.now()}`
+        const idempotencyKey = `ride_auth_${ride_id}_${pmId ? 'card' : 'sheet'}`
 
         const currency = (data.currency || 'usd').toLowerCase()
 
         // If a specific saved card is selected, confirm directly
         if (pmId) {
           const paymentIntent = await stripe.paymentIntents.create({
-            amount: Math.round(amount * 100),
+            amount: Math.round(authoritativeAmount * 100),
             currency,
             payment_method: pmId,
             confirm: true,
             capture_method: 'manual',
             metadata: { ride_id, user_id },
-            idempotencyKey,
-          })
+          }, { idempotencyKey })
 
           if (paymentIntent.status === 'requires_action') {
             await supabase.from('transactions').insert({
               ride_id,
               user_id,
               payer_id: user_id,
-              amount,
+              amount: authoritativeAmount,
               type: 'ride_payment',
               status: 'requires_action',
               stripe_payment_intent_id: paymentIntent.id,
@@ -164,7 +182,7 @@ Deno.serve(async (req) => {
             ride_id,
             user_id,
             payer_id: user_id,
-            amount,
+            amount: authoritativeAmount,
             type: 'ride_payment',
             status: txStatus,
             stripe_payment_intent_id: paymentIntent.id,
@@ -180,19 +198,18 @@ Deno.serve(async (req) => {
         // If paying via Apple Pay, Google Pay, PayPal or new card:
         // Create PaymentIntent with automatic payment methods for Stripe PaymentSheet
         const paymentIntent = await stripe.paymentIntents.create({
-          amount: Math.round(amount * 100),
+          amount: Math.round(authoritativeAmount * 100),
           currency,
           capture_method: 'manual',
           automatic_payment_methods: { enabled: true },
           metadata: { ride_id, user_id, method: data.payment_method_type || 'digital_wallet' },
-          idempotencyKey,
-        })
+        }, { idempotencyKey })
 
         await supabase.from('transactions').insert({
           ride_id,
           user_id,
           payer_id: user_id,
-          amount,
+          amount: authoritativeAmount,
           type: 'ride_payment',
           status: 'pending',
           stripe_payment_intent_id: paymentIntent.id,
@@ -215,6 +232,16 @@ Deno.serve(async (req) => {
 
         if (!callerId) {
           return jsonResponse({ error: 'Authentication required' }, 401)
+        }
+
+        const [{ data: ride }, { data: callerProfile }] = await Promise.all([
+          supabase.from('rides').select('driver_id').eq('id', ride_id).maybeSingle(),
+          supabase.from('profiles').select('is_super_admin').eq('id', callerId).maybeSingle(),
+        ])
+
+        const isAdmin = callerProfile?.is_super_admin === true
+        if (!isAdmin && ride?.driver_id !== callerId) {
+          return jsonResponse({ error: 'Unauthorized' }, 403)
         }
 
         const { data: tx } = await supabase
@@ -259,6 +286,16 @@ Deno.serve(async (req) => {
           return jsonResponse({ error: 'Authentication required' }, 401)
         }
 
+        const [{ data: ride }, { data: callerProfile }] = await Promise.all([
+          supabase.from('rides').select('passenger_id, driver_id').eq('id', ride_id).maybeSingle(),
+          supabase.from('profiles').select('is_super_admin').eq('id', callerId).maybeSingle(),
+        ])
+
+        const isAdmin = callerProfile?.is_super_admin === true
+        if (!isAdmin && ride?.passenger_id !== callerId && ride?.driver_id !== callerId) {
+          return jsonResponse({ error: 'Unauthorized' }, 403)
+        }
+
         const { data: tx } = await supabase
           .from('transactions')
           .select('id, stripe_payment_intent_id, status')
@@ -287,48 +324,79 @@ Deno.serve(async (req) => {
       }
 
       case 'payout-driver': {
-        const { driver_id, ride_id, amount, stripe_connect_id } = data
+        const { driver_id, ride_id, stripe_connect_id } = data
 
-        if (!driver_id || !ride_id || !amount || !stripe_connect_id) {
+        if (!driver_id || !ride_id || !stripe_connect_id) {
           return jsonResponse({ error: 'Missing required fields' }, 400)
-        }
-
-        if (!Number.isFinite(amount) || amount <= 0) {
-          return jsonResponse({ error: 'Invalid amount' }, 400)
         }
 
         if (!callerId) {
           return jsonResponse({ error: 'Authentication required' }, 401)
         }
 
-        if (callerId !== driver_id) {
+        const { data: callerProfile } = await supabase
+          .from('profiles')
+          .select('is_super_admin')
+          .eq('id', callerId)
+          .maybeSingle()
+
+        const isAdmin = callerProfile?.is_super_admin === true
+        if (!isAdmin && callerId !== driver_id) {
           return jsonResponse({ error: 'Unauthorized' }, 403)
         }
 
-        const { data: driverProfile } = await supabase
-          .from('profiles')
-          .select('stripe_connect_id')
-          .eq('id', driver_id)
-          .single()
+        const [{ data: driverProfile }, { data: ride }, { data: paidTx }, { data: existingPayout }] = await Promise.all([
+          supabase.from('profiles').select('stripe_connect_id').eq('id', driver_id).single(),
+          supabase.from('rides').select('driver_id, status, fare_amount').eq('id', ride_id).single(),
+          supabase
+            .from('transactions')
+            .select('amount, status')
+            .eq('ride_id', ride_id)
+            .eq('type', 'ride_payment')
+            .eq('status', 'completed')
+            .maybeSingle(),
+          supabase
+            .from('transactions')
+            .select('id')
+            .eq('ride_id', ride_id)
+            .eq('type', 'withdrawal')
+            .maybeSingle(),
+        ])
 
         if (!driverProfile || driverProfile.stripe_connect_id !== stripe_connect_id) {
           return jsonResponse({ error: 'Invalid stripe connect account' }, 403)
         }
 
-        const idempotencyKey = `payout_${ride_id}_${Date.now()}`
+        if (!ride || ride.driver_id !== driver_id || ride.status !== 'completed') {
+          return jsonResponse({ error: 'Ride must be completed and assigned to this driver' }, 400)
+        }
+
+        if (!paidTx) {
+          return jsonResponse({ error: 'Ride payment has not been captured' }, 400)
+        }
+
+        if (existingPayout) {
+          return jsonResponse({ error: 'Payout already processed for this ride' }, 409)
+        }
+
+        const payoutAmount = Number(paidTx.amount ?? ride.fare_amount ?? 0)
+        if (!Number.isFinite(payoutAmount) || payoutAmount <= 0) {
+          return jsonResponse({ error: 'Invalid payout amount' }, 400)
+        }
+
+        const idempotencyKey = `payout_${ride_id}`
         const transfer = await stripe.transfers.create({
-          amount: Math.round(amount * 100),
+          amount: Math.round(payoutAmount * 100),
           currency: 'usd',
           destination: stripe_connect_id,
           metadata: { ride_id, driver_id },
-          idempotencyKey,
-        })
+        }, { idempotencyKey })
 
         await supabase.from('transactions').insert({
           ride_id,
           user_id: driver_id,
           payee_id: driver_id,
-          amount,
+          amount: payoutAmount,
           type: 'withdrawal',
           status: 'completed',
           stripe_transfer_id: transfer.id,

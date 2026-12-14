@@ -1,10 +1,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-
 const supabaseUrl = Deno.env.get('SUPABASE_URL')
 const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
-const diditApiKey = Deno.env.get('DIDIT_API_KEY') || 'Ljgu4XQ0a_Ux3yMkPi6nLSGijRHOuUmTeBXyzPVVsjA'
+const diditApiKey = Deno.env.get('DIDIT_API_KEY')
 const diditClientId = Deno.env.get('DIDIT_CLIENT_ID')
 const diditClientSecret = Deno.env.get('DIDIT_CLIENT_SECRET')
 
@@ -45,64 +43,95 @@ Deno.serve(async (req) => {
   }
 
   try {
+    if (!supabase) {
+      return new Response(
+        JSON.stringify({ error: 'Server configuration error' }),
+        { status: 500, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': allowedOrigin } },
+      )
+    }
+
+    const authHeader = req.headers.get('Authorization')
+    const token = authHeader?.replace(/^Bearer\s+/i, '').trim()
+    if (!token) {
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized' }),
+        { status: 401, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': allowedOrigin } },
+      )
+    }
+
+    const { data: { user }, error: authError } = await supabase.auth.getUser(token)
+    if (authError || !user) {
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized' }),
+        { status: 401, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': allowedOrigin } },
+      )
+    }
+
     const { session_id } = await req.json()
 
-    if (!session_id) {
+    if (!session_id || typeof session_id !== 'string') {
       return new Response(
         JSON.stringify({ error: 'Missing session_id' }),
         { status: 400, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': allowedOrigin } },
       )
     }
 
-    // 1. Primary approach: Use Didit API Key on /v3/session/{session_id}/decision/
-    const decisionHeaders: Record<string, string> = {
-      'Content-Type': 'application/json',
-      'x-api-key': diditApiKey,
+    const [{ data: callerProfile }, { data: docRecord }] = await Promise.all([
+      supabase.from('profiles').select('is_super_admin').eq('id', user.id).maybeSingle(),
+      supabase.from('driver_documents').select('driver_id').eq('file_url', `didit://${session_id}`).maybeSingle(),
+    ])
+
+    const isAdmin = callerProfile?.is_super_admin === true
+    const driverId = docRecord?.driver_id || null
+    if (!isAdmin && driverId !== user.id) {
+      return new Response(
+        JSON.stringify({ error: 'Forbidden' }),
+        { status: 403, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': allowedOrigin } },
+      )
     }
 
-    let decisionRes = await fetch(`https://verification.didit.me/v3/session/${session_id}/decision/`, {
-      method: 'GET',
-      headers: decisionHeaders,
-    })
+    if (!diditApiKey && (!diditClientId || !diditClientSecret)) {
+      return new Response(
+        JSON.stringify({ error: 'Didit credentials are not configured on server' }),
+        { status: 500, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': allowedOrigin } },
+      )
+    }
 
-    // 2. Secondary approach: If API key rejected and OAuth credentials exist, try OAuth
-    if (!decisionRes.ok && diditClientId && diditClientSecret) {
-      const token = await getOAuthToken()
-      if (token) {
-        decisionRes = await fetch(`https://verification.didit.me/v3/session/${session_id}/decision/`, {
+    // 1. Primary approach: Use Didit API Key on /v3/session/{session_id}/decision/
+    let decisionRes: Response | null = null
+    if (diditApiKey) {
+      decisionRes = await fetch(`https://verification.didit.me/v3/session/${encodeURIComponent(session_id)}/decision/`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': diditApiKey,
+        },
+      })
+    }
+
+    // 2. Secondary approach: If API key missing/rejected and OAuth credentials exist, try OAuth
+    if ((!decisionRes || !decisionRes.ok) && diditClientId && diditClientSecret) {
+      const oauthToken = await getOAuthToken()
+      if (oauthToken) {
+        decisionRes = await fetch(`https://verification.didit.me/v3/session/${encodeURIComponent(session_id)}/decision/`, {
           method: 'GET',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`,
+            'Authorization': `Bearer ${oauthToken}`,
           },
         })
       }
     }
 
-    if (!decisionRes.ok) {
-      const errorText = await decisionRes.text()
+    if (!decisionRes || !decisionRes.ok) {
+      const errorText = decisionRes ? await decisionRes.text() : 'No Didit response'
       return new Response(
         JSON.stringify({ error: 'Failed to fetch session decision from Didit', details: errorText }),
-        { status: decisionRes.status, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': allowedOrigin } },
+        { status: decisionRes?.status ?? 502, headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': allowedOrigin } },
       )
     }
 
     const decisionData = await decisionRes.json()
-
-    // Query corresponding driver document if Supabase client is available
-    let driverId = null
-    if (supabase) {
-      try {
-        const { data: docRecord } = await supabase
-          .from('driver_documents')
-          .select('driver_id')
-          .eq('file_url', `didit://${session_id}`)
-          .maybeSingle()
-        driverId = docRecord?.driver_id || null
-      } catch {
-        // non-blocking
-      }
-    }
 
     return new Response(
       JSON.stringify({

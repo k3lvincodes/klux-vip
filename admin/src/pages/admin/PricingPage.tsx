@@ -270,14 +270,15 @@ export default function PricingPage() {
 
   async function loadMinTipSetting() {
     try {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('app_settings')
         .select('value')
         .eq('key', 'min_tip_percentage')
         .maybeSingle();
+      if (error) return;
       if (data && data.value !== null && data.value !== undefined) {
-        const parsed = Number(data.value);
-        if (!Number.isNaN(parsed) && parsed >= 0) {
+        const parsed = Math.min(100, Math.max(0, Math.round(Number(data.value))));
+        if (!Number.isNaN(parsed)) {
           setMinTipPercent(String(parsed));
         }
       }
@@ -287,9 +288,10 @@ export default function PricingPage() {
   }
 
   async function saveMinTipSetting() {
-    const parsed = Number(minTipPercent);
-    if (Number.isNaN(parsed) || parsed < 0 || parsed > 100) {
-      toast.error('Please enter a valid percentage between 0 and 100');
+    const trimmed = String(minTipPercent).trim();
+    const parsed = Number(trimmed);
+    if (!trimmed || !Number.isInteger(parsed) || parsed < 0 || parsed > 100) {
+      toast.error('Please enter a whole number percentage between 0 and 100');
       return;
     }
     setSavingTip(true);

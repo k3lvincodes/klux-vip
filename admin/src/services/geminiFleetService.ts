@@ -190,17 +190,16 @@ Respond ONLY with valid JSON in this exact structure:
 `;
 
   // Try primary fast model, then fallback model if needed
-  const modelsToTry = ['gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'];
+  const modelsToTry = ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-flash-latest'];
 
   for (const modelName of modelsToTry) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
     try {
       console.log(`[Kenick AI] Evaluating ${vehicle.make} ${vehicle.model} (${vehicle.year}) using ${modelName}...`);
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(
         apiKey
       )}`;
-
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 12000);
 
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -214,8 +213,6 @@ Respond ONLY with valid JSON in this exact structure:
         }),
         signal: controller.signal,
       });
-
-      clearTimeout(timeoutId);
 
       if (!response.ok) {
         const errorText = await response.text();
@@ -261,6 +258,8 @@ Respond ONLY with valid JSON in this exact structure:
       }
     } catch (err) {
       console.warn(`[Kenick AI] Request to ${modelName} failed:`, err);
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 

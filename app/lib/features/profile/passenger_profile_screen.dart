@@ -112,7 +112,7 @@ class _PassengerProfileScreenState extends State<PassengerProfileScreen> {
             onPressed: () async {
               Navigator.pop(ctx);
               try {
-                await Supabase.instance.client.auth.signOut();
+                await context.read<AuthProvider>().signOut();
                 if (mounted) {
                   context.go('/sign-in');
                 }

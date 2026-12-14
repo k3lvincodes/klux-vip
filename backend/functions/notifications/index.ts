@@ -131,6 +131,28 @@ Deno.serve(async (req) => {
   }
 
   try {
+    const authHeader = req.headers.get('authorization')
+    const token = authHeader?.replace(/^Bearer\s+/i, '').trim()
+    if (!token) {
+      return new Response(
+        JSON.stringify({ error: 'Authentication required' }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } }
+      )
+    }
+
+    const isServiceRole = token === supabaseServiceKey
+    let callerId: string | null = null
+    if (!isServiceRole) {
+      const { data: authData, error: authErr } = await supabase.auth.getUser(token)
+      if (authErr || !authData?.user) {
+        return new Response(
+          JSON.stringify({ error: 'Unauthorized' }),
+          { status: 401, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+      callerId = authData.user.id
+    }
+
     const { user_id, type, title, body, data } = await req.json()
 
     if (!user_id || !type || !title) {
@@ -138,6 +160,20 @@ Deno.serve(async (req) => {
         JSON.stringify({ error: 'Missing required fields: user_id, type, title' }),
         { status: 400, headers: { 'Content-Type': 'application/json' } }
       )
+    }
+
+    if (!isServiceRole && callerId !== user_id) {
+      const { data: callerProfile } = await supabase
+        .from('profiles')
+        .select('is_super_admin')
+        .eq('id', callerId)
+        .maybeSingle()
+      if (callerProfile?.is_super_admin !== true) {
+        return new Response(
+          JSON.stringify({ error: 'Forbidden' }),
+          { status: 403, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
     }
 
     const { data: fcmToken, error: tokenError } = await supabase

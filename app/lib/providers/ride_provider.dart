@@ -152,7 +152,7 @@ class RideProvider extends ChangeNotifier {
             notifyListeners();
           },
           onError: (error) {
-
+            _setError('Connection interrupted while tracking ride: $error');
           },
         );
   }
@@ -214,7 +214,7 @@ class RideProvider extends ChangeNotifier {
           final paymentRepo = PaymentRepository();
           await paymentRepo.captureRidePayment(rideId: _currentRideId!);
         } catch (captureErr) {
-          // Payment capture failure is non-fatal; ride can still complete
+          _setError('Ride completed, but payment capture needs attention: $captureErr');
         }
       }
 

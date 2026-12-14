@@ -26,18 +26,21 @@ export default function Contact() {
     setIsSubmitting(true);
     setSubmitError('');
     try {
+      if (successTimeoutRef.current) {
+        clearTimeout(successTimeoutRef.current);
+      }
       const { error } = await supabase.from('contact_submissions').insert({
-        name: contactForm.name,
-        email: contactForm.email,
-        subject: contactForm.subject,
-        message: contactForm.message,
+        name: contactForm.name.trim().slice(0, 120),
+        email: contactForm.email.trim().slice(0, 180),
+        subject: contactForm.subject.trim().slice(0, 200),
+        message: contactForm.message.trim().slice(0, 4000),
       });
       if (error) throw error;
       setSubmitSuccess(true);
       setContactForm({ name: '', email: '', subject: '', message: '' });
       successTimeoutRef.current = setTimeout(() => setSubmitSuccess(false), 4000);
-    } catch (err: any) {
-      setSubmitError(err.message || 'Failed to send message. Please try again.');
+    } catch {
+      setSubmitError('Failed to send message. Please try again later.');
     } finally {
       setIsSubmitting(false);
     }

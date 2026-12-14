@@ -151,7 +151,7 @@ class PaymentRepository {
 
       double total = 0;
       for (final row in response) {
-        total += (row['amount'] as num).toDouble();
+        total += (row['amount'] as num?)?.toDouble() ?? 0.0;
       }
       return total;
     } catch (e) {

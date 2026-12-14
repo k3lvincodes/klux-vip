@@ -15,6 +15,7 @@ import {
   FileText
 } from 'lucide-react';
 
+import { escapeCsvCell } from '../../utils/csv';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../context/ToastContext';
 import { AdminDrawer } from '../../components/ui/AdminDrawer';
@@ -194,7 +195,6 @@ export default function DriversPage() {
               status: newStatus,
               verification_status: newStatus === 'approved' ? 'approved' : 'rejected',
               is_online: false,
-              rating: 5.0,
               rating_count: 0,
               updated_at: new Date().toISOString(),
             });
@@ -203,13 +203,14 @@ export default function DriversPage() {
         }
 
         // Keep profiles table in sync
-        await supabase
+        const { error: profileSyncErr } = await supabase
           .from('profiles')
           .update({
             verification_status: newStatus === 'approved' ? 'approved' : 'rejected',
             updated_at: new Date().toISOString(),
           })
           .eq('id', driverId);
+        if (profileSyncErr) throw profileSyncErr;
       }
 
       await fetchDrivers();
@@ -276,7 +277,7 @@ export default function DriversPage() {
       const status = statusLabel(d);
       return [name, d.email, vehicleDesc, plate, rating, d.completed_rides, status];
     });
-    const csv = [headers, ...rows].map((r) => r.map((c) => `"${c}"`).join(',')).join('\n');
+    const csv = [headers, ...rows].map((r) => r.map(escapeCsvCell).join(',')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

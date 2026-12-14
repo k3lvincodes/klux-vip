@@ -19,6 +19,7 @@ import {
   UserCheck
 } from 'lucide-react';
 
+import { escapeCsvCell } from '../../utils/csv';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../context/ToastContext';
 import { AdminDrawer } from '../../components/ui/AdminDrawer';
@@ -264,7 +265,7 @@ export default function DocumentsPage() {
         .update({ status: 'approved', updated_at: new Date().toISOString() })
         .eq('id', docId);
 
-      if (error) return;
+      if (error) throw error;
 
       setGroups((prev) =>
         prev.map((g) => ({
@@ -300,14 +301,16 @@ export default function DocumentsPage() {
             });
             if (rpcErr) throw rpcErr;
           } catch {
-            await supabase
+            const { error: ddErr } = await supabase
               .from('driver_details')
               .update({ verification_status: 'approved', status: 'approved', updated_at: new Date().toISOString() })
               .eq('profile_id', group.driver_id);
-            await supabase
+            if (ddErr) throw ddErr;
+            const { error: pErr } = await supabase
               .from('profiles')
               .update({ verification_status: 'approved', updated_at: new Date().toISOString() })
               .eq('id', group.driver_id);
+            if (pErr) throw pErr;
           }
         }
       }
@@ -405,7 +408,7 @@ export default function DocumentsPage() {
         d.status,
       ])
     );
-    const csv = [headers, ...rows].map((r) => r.map((c) => `"${c}"`).join(',')).join('\n');
+    const csv = [headers, ...rows].map((r) => r.map(escapeCsvCell).join(',')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

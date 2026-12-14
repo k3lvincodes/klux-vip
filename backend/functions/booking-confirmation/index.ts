@@ -56,6 +56,28 @@ Deno.serve(async (req) => {
   }
 
   try {
+    const authHeader = req.headers.get('authorization')
+    const token = authHeader?.replace(/^Bearer\s+/i, '').trim()
+    if (!token) {
+      return new Response(
+        JSON.stringify({ error: 'Authentication required' }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } }
+      )
+    }
+
+    const isServiceRole = token === supabaseServiceKey
+    let callerId: string | null = null
+    if (!isServiceRole) {
+      const { data: authData, error: authErr } = await supabase.auth.getUser(token)
+      if (authErr || !authData?.user) {
+        return new Response(
+          JSON.stringify({ error: 'Unauthorized' }),
+          { status: 401, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+      callerId = authData.user.id
+    }
+
     const payload = (await req.json()) as BookingConfirmationPayload
     const rideRequestId = payload.ride_request_id || payload.record?.id
 
@@ -64,6 +86,19 @@ Deno.serve(async (req) => {
         JSON.stringify({ error: 'Missing ride_request_id' }),
         { status: 400, headers: { 'Content-Type': 'application/json' } }
       )
+    }
+
+    if (!isServiceRole && callerId) {
+      const [{ data: reqRow }, { data: callerProfile }] = await Promise.all([
+        supabase.from('ride_requests').select('passenger_id').eq('id', rideRequestId).maybeSingle(),
+        supabase.from('profiles').select('is_super_admin').eq('id', callerId).maybeSingle(),
+      ])
+      if (reqRow && reqRow.passenger_id !== callerId && callerProfile?.is_super_admin !== true) {
+        return new Response(
+          JSON.stringify({ error: 'Forbidden' }),
+          { status: 403, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
     }
 
     // Atomically claim confirmation_sent_at to guarantee idempotency across
@@ -90,7 +125,7 @@ Deno.serve(async (req) => {
     const passengerId = claimedRequest.passenger_id as string
     const { data: profile } = await supabase
       .from('profiles')
-      .select('email, phone, first_name, last_name, sms_notifications_enabled')
+      .select('email, phone_number, first_name, last_name, sms_notifications_enabled')
       .eq('id', passengerId)
       .maybeSingle()
 
@@ -100,7 +135,7 @@ Deno.serve(async (req) => {
       contactEmail = authData?.user?.email?.trim() || ''
     }
 
-    const contactPhone = (profile?.phone as string | null)?.trim() || ''
+    const contactPhone = (profile?.phone_number as string | null)?.trim() || ''
     const smsEnabled = profile?.sms_notifications_enabled !== false
     const customerName =
       [profile?.first_name, profile?.last_name].filter(Boolean).join(' ').trim() ||
@@ -184,6 +219,13 @@ Deno.serve(async (req) => {
     }
 
     const results = await Promise.all(tasks)
+
+    if (results.length > 0 && !results.some((r) => r.ok)) {
+      await supabase
+        .from('ride_requests')
+        .update({ confirmation_sent_at: null })
+        .eq('id', rideRequestId)
+    }
 
     return new Response(
       JSON.stringify({

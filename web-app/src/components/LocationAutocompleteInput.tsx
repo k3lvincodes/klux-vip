@@ -98,11 +98,22 @@ export default function LocationAutocompleteInput({
   };
 
   const handlePick = async (item: LocationSuggestion) => {
+    const pickSeq = ++reqSeqRef.current;
     setIsOpen(false);
     setHighlightedIdx(-1);
     onChangeText(item.placeName);
-    const resolved = await resolveLocationCoordinates(item);
-    onSelectLocation(resolved);
+    setIsSearching(true);
+    try {
+      const resolved = await resolveLocationCoordinates(item);
+      if (pickSeq !== reqSeqRef.current) return;
+      if (resolved) {
+        onSelectLocation(resolved);
+      }
+    } finally {
+      if (pickSeq === reqSeqRef.current) {
+        setIsSearching(false);
+      }
+    }
   };
 
   const handleUseCurrentLocation = async () => {
@@ -112,8 +123,9 @@ export default function LocationAutocompleteInput({
       setIsOpen(false);
       onChangeText(loc.placeName);
       onSelectLocation(loc);
-    } catch {
-      // ignore geolocation denial
+    } catch (err: any) {
+      setIsOpen(false);
+      alert(err?.message || 'Unable to access your current location.');
     } finally {
       setIsLocating(false);
     }

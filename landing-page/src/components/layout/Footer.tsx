@@ -69,7 +69,6 @@ export default function Footer() {
             <Link to="/terms">{t('footer.terms_conditions')}</Link>
             <Link to="/cookies">{t('footer.cookies')}</Link>
             <Link to="/terms">{t('footer.legal')}</Link>
-            <Link to="/admin/login" style={{ color: '#F4C522', marginLeft: 'auto' }}>{t('footer.admin_portal')}</Link>
           </div>
           <div className="footer-copyright">
             {t('footer.copyright')}

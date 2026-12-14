@@ -25,15 +25,24 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const checkIdRef = useRef(0);
 
   useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       setUser(session?.user ?? null);
       if (session?.user) {
-        checkSuperAdmin(session.user.id);
-        supabase
-          .from('profiles')
-          .update({ last_seen_at: new Date().toISOString() })
-          .eq('id', session.user.id)
-          .then();
+        if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'USER_UPDATED') {
+          setLoading(true);
+          window.setTimeout(() => {
+            checkSuperAdmin(session.user.id);
+            if (event === 'SIGNED_IN') {
+              supabase
+                .from('profiles')
+                .update({ last_seen_at: new Date().toISOString() })
+                .eq('id', session.user.id)
+                .then(({ error }) => {
+                  if (error) console.warn('last_seen_at update failed:', error.message);
+                });
+            }
+          }, 0);
+        }
       } else {
         setIsSuperAdmin(false);
         setLoading(false);

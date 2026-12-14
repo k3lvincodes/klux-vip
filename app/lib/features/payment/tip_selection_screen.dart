@@ -43,7 +43,7 @@ class _TipSelectionScreenState extends State<TipSelectionScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final extras = GoRouterState.of(context).extra as Map<String, dynamic>?;
-    _fareAmount = extras?['fareAmount'] as double? ?? 0.0;
+    _fareAmount = (extras?['fareAmount'] as num?)?.toDouble() ?? 0.0;
     if (_selectedTip == 0.0 && !_isCustomTip && !_isNoTip) {
       _selectedTip = _fareAmount * (_minTipPercent / 100.0);
     }
@@ -90,9 +90,12 @@ class _TipSelectionScreenState extends State<TipSelectionScreen> {
   }
 
   void _onCustomTipChanged(String value) {
-    final parsed = double.tryParse(value) ?? 0.0;
+    final parsed = double.tryParse(value);
+    final sanitized = (parsed == null || !parsed.isFinite || parsed < 0)
+        ? 0.0
+        : parsed.clamp(0.0, 10000.0);
     setState(() {
-      _selectedTip = parsed;
+      _selectedTip = sanitized;
     });
   }
 

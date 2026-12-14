@@ -2,7 +2,7 @@ import { Navigate, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 
 export const ProtectedRoute = () => {
-  const { user, isSuperAdmin, loading } = useAuth();
+  const { user, isSuperAdmin, loading, signOut } = useAuth();
   const navigate = useNavigate();
 
   if (loading) {
@@ -23,10 +23,13 @@ export const ProtectedRoute = () => {
         <h1 style={{ fontSize: '1.875rem', fontWeight: 700, marginBottom: '1rem' }}>Access Denied</h1>
         <p style={{ color: '#9ca3af', marginBottom: '2rem' }}>You do not have super admin privileges.</p>
         <button
-          onClick={() => navigate('/')}
+          onClick={async () => {
+            await signOut();
+            navigate('/admin/login', { replace: true });
+          }}
           style={{ background: '#F4C522', color: '#000', fontWeight: 600, paddingTop: '0.5rem', paddingBottom: '0.5rem', paddingLeft: '1.5rem', paddingRight: '1.5rem', borderRadius: '9999px', border: 'none', cursor: 'pointer' }}
         >
-          Return to Home
+          Sign Out
         </button>
       </div>
     );
