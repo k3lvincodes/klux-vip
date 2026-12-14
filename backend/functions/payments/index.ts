@@ -118,11 +118,21 @@ Deno.serve(async (req) => {
           return jsonResponse({ error: 'Unauthorized' }, 403)
         }
 
-        const { data: ride, error: rideError } = await supabase
+        let { data: ride, error: rideError } = await supabase
           .from('rides')
           .select('status, fare_amount, passenger_id')
           .eq('id', ride_id)
-          .single()
+          .maybeSingle()
+
+        if (!ride) {
+          const { data: reqRide, error: reqErr } = await supabase
+            .from('ride_requests')
+            .select('status, fare_amount, passenger_id')
+            .eq('id', ride_id)
+            .maybeSingle()
+          ride = reqRide
+          rideError = reqErr
+        }
 
         if (rideError || !ride) {
           return jsonResponse({ error: 'Ride not found' }, 404)

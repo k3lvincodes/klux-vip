@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -8,7 +8,6 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
-  CreditCard,
   FileText,
   Info,
   LogOut,
@@ -24,6 +23,7 @@ import { useToast } from '../context/ToastContext';
 import { supabase } from '../lib/supabase';
 import LocationAutocompleteInput from '../components/LocationAutocompleteInput';
 import InteractiveMapPicker from '../components/InteractiveMapPicker';
+import StripeCardHoldPanel, { type StripeCardHoldHandle } from '../components/StripeCardHoldPanel';
 import type { LocationSuggestion } from '../services/locationService';
 import { extractAirportCode, isAirportAddress } from '../services/airportDetection';
 import {
@@ -129,6 +129,9 @@ export default function BookingAppPage() {
   const [showGuestSheet, setShowGuestSheet] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmedRideId, setConfirmedRideId] = useState<string | null>(null);
+  const cardHoldRef = useRef<StripeCardHoldHandle | null>(null);
+  const [cardComplete, setCardComplete] = useState(false);
+  const [cardError, setCardError] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     try {
@@ -314,7 +317,12 @@ export default function BookingAppPage() {
       toast.error(`Minimum chauffeur gratuity is ${minTipPercent}% ($${minTipAmount.toFixed(2)})`);
       return;
     }
+    if (!cardComplete || !cardHoldRef.current) {
+      toast.error(cardError || 'Please enter valid card details to authorize your reservation');
+      return;
+    }
     setSubmitting(true);
+    let createdRideId: string | null = null;
     try {
       const notes: string[] = [];
       if (isAirportAddress(pickupQuery) || isAirportAddress(dropoffQuery)) {
@@ -377,6 +385,37 @@ export default function BookingAppPage() {
         .single();
 
       if (error) throw error;
+      createdRideId = data.id;
+
+      // 1. Create Stripe PaymentIntent (manual capture hold) via payments Edge Function
+      const { data: payData, error: payFnError } = await supabase.functions.invoke('payments', {
+        body: {
+          action: 'process-ride-payment',
+          data: {
+            ride_id: data.id,
+            user_id: user.id,
+            amount: totalWithTip,
+            currency: 'usd',
+            payment_method_type: 'card',
+          },
+        },
+      });
+
+      if (payFnError || !payData?.payment_intent_client_secret) {
+        throw new Error(payFnError?.message || payData?.error || 'Unable to initialize card authorization');
+      }
+
+      // 2. Confirm card hold with Stripe Elements
+      const billingName = guestName.trim() || [profile?.first_name, profile?.last_name].filter(Boolean).join(' ').trim();
+      const holdResult = await cardHoldRef.current.confirmCardHold(
+        payData.payment_intent_client_secret,
+        user.email || undefined,
+        billingName || undefined
+      );
+
+      if (!holdResult.ok) {
+        throw new Error(holdResult.error || 'Card authorization failed');
+      }
 
       const { error: confirmErr } = await supabase.functions.invoke('booking-confirmation', {
         body: { ride_request_id: data.id },
@@ -396,8 +435,15 @@ export default function BookingAppPage() {
 
       setConfirmedRideId(data.id);
       setStep('success');
-      toast.success('Ride reserved successfully!');
+      toast.success('Ride reserved & card authorized!');
     } catch (err: any) {
+      if (createdRideId) {
+        await supabase
+          .from('ride_requests')
+          .update({ status: 'cancelled' })
+          .eq('id', createdRideId)
+          .then(() => {});
+      }
       toast.error(err?.message || 'Failed to complete reservation');
     } finally {
       setSubmitting(false);
@@ -1419,10 +1465,13 @@ export default function BookingAppPage() {
 
                 <div style={{ height: 1, background: 'var(--kw-border-subtle)' }} />
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14 }}>
-                  <CreditCard size={18} style={{ color: 'var(--kw-text-muted)' }} />
-                  <span>Card on file / Pay at reservation</span>
-                </div>
+                <StripeCardHoldPanel
+                  ref={cardHoldRef}
+                  onCardChange={(complete, err) => {
+                    setCardComplete(complete);
+                    setCardError(err);
+                  }}
+                />
               </div>
 
               <div className="kw-cta-panel">
