@@ -375,7 +375,7 @@ export default function PricingPage() {
               const match = catStateRows.find(r => r.state_or_region === s);
               return {
                 name: s,
-                vipAmount: match?.vip_amount ?? vipAmount,
+                vipAmount: match?.vip_amount ?? baseFare,
                 inherited: !match,
               };
             }),
@@ -618,7 +618,7 @@ export default function PricingPage() {
                   ...c.categories[category],
                   states: c.categories[category].states.map(s =>
                     s.name === stateName
-                      ? { ...s, vipAmount: c.categories[category].vipAmount, inherited: true }
+                      ? { ...s, vipAmount: c.categories[category].baseFare, inherited: true }
                       : s
                   ),
                 },
@@ -978,26 +978,6 @@ export default function PricingPage() {
                         </div>
                       </div>
 
-                      {/* VIP Surcharge */}
-                      <div style={{ background: '#121215', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 10, padding: '0.85rem' }}>
-                        <label style={{ display: 'block', fontSize: '0.7rem', color: '#71717a', fontWeight: 600, textTransform: 'uppercase', marginBottom: 4 }}>
-                          VIP Surcharge
-                        </label>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span style={{ color: '#71717a', fontWeight: 600 }}>{country.currencySymbol}</span>
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            value={catRates.vipAmount}
-                            onChange={e => setLocalCategoryRates(country.code, activeCat, { vipAmount: Math.max(0, parseFloat(e.target.value) || 0) })}
-                            onBlur={() => saveCategoryRates(country.code, activeCat, catRates)}
-                            className="admin-input"
-                            style={{ fontWeight: 700, fontSize: '0.95rem' }}
-                          />
-                        </div>
-                      </div>
-
                     </div>
                   </div>
 
@@ -1006,10 +986,10 @@ export default function PricingPage() {
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
                       <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#a1a1aa', textTransform: 'uppercase', letterSpacing: '0.06em', display: 'flex', alignItems: 'center', gap: 6 }}>
                         <MapPin size={13} color="var(--admin-info)" />
-                        {activeCat} Regional VIP Surcharges ({catRates.states.length} Subdivisions)
+                        {activeCat} Regional Overrides ({catRates.states.length} Subdivisions)
                       </span>
                       <span style={{ fontSize: '0.7rem', color: '#52525b' }}>
-                        Unset regions inherit country {activeCat} VIP surcharge automatically
+                        Unset regions inherit country {activeCat} base fare automatically
                       </span>
                     </div>
 

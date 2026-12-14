@@ -159,7 +159,7 @@ Deno.serve(async (req) => {
 
     const { data: fareRows } = await supabase
       .from('fare_rates')
-      .select('base_fare, per_km_rate, vip_amount, vehicle_category')
+      .select('base_fare, per_km_rate, vehicle_category')
       .is('state_or_region', null)
 
     const matchedRate =
@@ -171,8 +171,7 @@ Deno.serve(async (req) => {
       const distanceKm = calculateDistanceKm(pickup_lat, pickup_lng, dropoff_lat, dropoff_lng)
       const expectedFare =
         Number(matchedRate.base_fare) +
-        distanceKm * Number(matchedRate.per_km_rate) +
-        Number(matchedRate.vip_amount || 0)
+        distanceKm * Number(matchedRate.per_km_rate)
       const tolerance = Math.max(expectedFare * 0.25, 25)
 
       if (Math.abs(fare_amount - expectedFare) > tolerance) {

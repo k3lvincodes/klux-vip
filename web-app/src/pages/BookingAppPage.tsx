@@ -187,7 +187,7 @@ export default function BookingAppPage() {
       if (catRate && pickupLocation && dropoffLocation) {
         const km = Math.max(5, haversineKm(pickupLocation.lat, pickupLocation.lng, dropoffLocation.lat, dropoffLocation.lng));
         const multiplier = rideType === 'Round trip' ? 1.85 : 1.0;
-        return Number(((catRate.baseFare + km * catRate.perKmRate + catRate.vipAmount) * multiplier).toFixed(2));
+        return Number(((catRate.baseFare + km * catRate.perKmRate) * multiplier).toFixed(2));
       }
       return Number((baseFare * tier.priceMultiplier).toFixed(2));
     },
