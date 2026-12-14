@@ -197,9 +197,10 @@ export default function BookingAppPage() {
     [rideType, baseFare, categoryRates, pickupLocation, dropoffLocation]
   );
 
+  const isBusBooking = selectedTier.name === 'Buses';
   const tierFare = useMemo(
-    () => computeTierFare(selectedTier),
-    [computeTierFare, selectedTier]
+    () => (isBusBooking ? 0 : computeTierFare(selectedTier)),
+    [isBusBooking, computeTierFare, selectedTier]
   );
 
   const minTipAmount = useMemo(
@@ -313,11 +314,11 @@ export default function BookingAppPage() {
       setStep('book');
       return;
     }
-    if (!isTipValid) {
+    if (!isBusBooking && !isTipValid) {
       toast.error(`Minimum chauffeur gratuity is ${minTipPercent}% ($${minTipAmount.toFixed(2)})`);
       return;
     }
-    if (!cardComplete || !cardHoldRef.current) {
+    if (!isBusBooking && (!cardComplete || !cardHoldRef.current)) {
       toast.error(cardError || 'Please enter valid card details to authorize your reservation');
       return;
     }
@@ -375,11 +376,17 @@ export default function BookingAppPage() {
           dropoff_location: `SRID=4326;POINT(${dLng} ${dLat})`,
           dropoff_address:
             rideType === 'By-the-hour' ? `Hourly Service (${byTheHourDuration}h)` : dropoffQuery || 'Destination',
-          fare_amount: totalWithTip,
+          fare_amount: isBusBooking ? 0 : totalWithTip,
           type: dbBookingType,
           scheduled_time: scheduledIso,
           passenger_note: notes.join(' | '),
           status: 'pending',
+          vehicle_category: selectedTier.name,
+          quote_status: isBusBooking ? 'awaiting_quote' : 'none',
+          expires_at: isBusBooking
+            ? new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString()
+            : new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+          last_activity_at: new Date().toISOString(),
         })
         .select('id')
         .single();
@@ -387,34 +394,36 @@ export default function BookingAppPage() {
       if (error) throw error;
       createdRideId = data.id;
 
-      // 1. Create Stripe PaymentIntent (manual capture hold) via payments Edge Function
-      const { data: payData, error: payFnError } = await supabase.functions.invoke('payments', {
-        body: {
-          action: 'process-ride-payment',
-          data: {
-            ride_id: data.id,
-            user_id: user.id,
-            amount: totalWithTip,
-            currency: 'usd',
-            payment_method_type: 'card',
+      if (!isBusBooking) {
+        // 1. Create Stripe PaymentIntent (manual capture hold) via payments Edge Function
+        const { data: payData, error: payFnError } = await supabase.functions.invoke('payments', {
+          body: {
+            action: 'process-ride-payment',
+            data: {
+              ride_id: data.id,
+              user_id: user.id,
+              amount: totalWithTip,
+              currency: 'usd',
+              payment_method_type: 'card',
+            },
           },
-        },
-      });
+        });
 
-      if (payFnError || !payData?.payment_intent_client_secret) {
-        throw new Error(payFnError?.message || payData?.error || 'Unable to initialize card authorization');
-      }
+        if (payFnError || !payData?.payment_intent_client_secret) {
+          throw new Error(payFnError?.message || payData?.error || 'Unable to initialize card authorization');
+        }
 
-      // 2. Confirm card hold with Stripe Elements
-      const billingName = guestName.trim() || [profile?.first_name, profile?.last_name].filter(Boolean).join(' ').trim();
-      const holdResult = await cardHoldRef.current.confirmCardHold(
-        payData.payment_intent_client_secret,
-        user.email || undefined,
-        billingName || undefined
-      );
+        // 2. Confirm card hold with Stripe Elements
+        const billingName = guestName.trim() || [profile?.first_name, profile?.last_name].filter(Boolean).join(' ').trim();
+        const holdResult = await cardHoldRef.current!.confirmCardHold(
+          payData.payment_intent_client_secret,
+          user.email || undefined,
+          billingName || undefined
+        );
 
-      if (!holdResult.ok) {
-        throw new Error(holdResult.error || 'Card authorization failed');
+        if (!holdResult.ok) {
+          throw new Error(holdResult.error || 'Card authorization failed');
+        }
       }
 
       const { error: confirmErr } = await supabase.functions.invoke('booking-confirmation', {
@@ -424,7 +433,7 @@ export default function BookingAppPage() {
         console.warn('Confirmation dispatch warning:', confirmErr.message);
       }
 
-      if (isImmediate) {
+      if (!isBusBooking && isImmediate) {
         const { error: matchErr } = await supabase.functions.invoke('matchmaker', {
           body: { ride_id: data.id, pickup_lat: pLat, pickup_lng: pLng },
         });
@@ -435,7 +444,7 @@ export default function BookingAppPage() {
 
       setConfirmedRideId(data.id);
       setStep('success');
-      toast.success('Ride reserved & card authorized!');
+      toast.success(isBusBooking ? 'Bus reservation request sent to affiliates!' : 'Ride reserved & card authorized!');
     } catch (err: any) {
       if (createdRideId) {
         await supabase
@@ -1119,7 +1128,9 @@ export default function BookingAppPage() {
                         <div style={{ padding: '14px 18px 16px' }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
                             <span style={{ fontSize: 18, fontWeight: 600 }}>{tier.name}</span>
-                            <span style={{ fontSize: 18, fontWeight: 600 }}>${fare}</span>
+                            <span style={{ fontSize: tier.name === 'Buses' ? 14 : 18, fontWeight: 600, color: tier.name === 'Buses' ? 'var(--kw-gold)' : '#fff' }}>
+                              {tier.name === 'Buses' ? 'Quote on request' : `$${fare}`}
+                            </span>
                           </div>
                           {leadCar && (
                             <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--kw-gold)', marginTop: 2 }}>
@@ -1367,9 +1378,31 @@ export default function BookingAppPage() {
               <div className="kw-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span style={{ fontSize: 16.5, fontWeight: 600 }}>{selectedTier.name}</span>
-                  <span style={{ fontSize: 16.5, fontWeight: 600 }}>${tierFare.toFixed(2)}</span>
+                  <span style={{ fontSize: isBusBooking ? 14 : 16.5, fontWeight: 600, color: isBusBooking ? 'var(--kw-gold)' : '#fff' }}>
+                    {isBusBooking ? 'Affiliate Quote' : `$${tierFare.toFixed(2)}`}
+                  </span>
                 </div>
 
+                {isBusBooking ? (
+                  <div
+                    style={{
+                      padding: '14px',
+                      borderRadius: 12,
+                      background: 'var(--kw-gold-soft)',
+                      border: '1px solid rgba(244, 197, 34, 0.35)',
+                      fontSize: 13.5,
+                      lineHeight: 1.55,
+                      color: '#fff',
+                    }}
+                  >
+                    <strong style={{ color: 'var(--kw-gold)', display: 'block', marginBottom: 4 }}>
+                      Custom Affiliate Quote Required
+                    </strong>
+                    Your Bus reservation will be sent to our approved VIP affiliates. You will not be charged until an
+                    affiliate sends a price quote and you choose to accept it in <strong>My Rides</strong>.
+                  </div>
+                ) : (
+                  <>
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
                     <span style={{ fontSize: 12.5, color: 'var(--kw-text-muted)' }}>
@@ -1472,16 +1505,24 @@ export default function BookingAppPage() {
                     setCardError(err);
                   }}
                 />
+                  </>
+                )}
               </div>
 
               <div className="kw-cta-panel">
                 <button
                   type="button"
                   className="kw-primary-btn"
-                  disabled={submitting || !isTipValid}
+                  disabled={submitting || (!isBusBooking && !isTipValid)}
                   onClick={handleBookNow}
                 >
-                  {submitting ? 'Reserving...' : user ? 'Book now' : 'Sign in to book'}
+                  {submitting
+                    ? 'Reserving...'
+                    : !user
+                    ? 'Sign in to book'
+                    : isBusBooking
+                    ? 'Request Bus Quote'
+                    : 'Book now'}
                 </button>
               </div>
             </div>
@@ -1506,10 +1547,13 @@ export default function BookingAppPage() {
             >
               <Check size={28} />
             </div>
-            <h2 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 600 }}>Ride Reserved</h2>
+            <h2 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 600 }}>
+              {isBusBooking ? 'Reservation Request Received' : 'Ride Reserved'}
+            </h2>
             <p style={{ margin: '0 0 22px', fontSize: 13.5, color: 'var(--kw-text-muted)' }}>
-              Confirmation #{confirmedRideId?.slice(0, 8).toUpperCase()} has been sent to your email
-              {profile?.sms_notifications_enabled !== false && profile?.phone ? ' and SMS' : ''}.
+              {isBusBooking
+                ? `Request #${confirmedRideId?.slice(0, 8).toUpperCase()} has been sent to our VIP affiliates. Your booking is not locked in until you accept a quote in My Rides (auto-cancels after 3 declines or 5 days of inactivity).`
+                : `Confirmation #${confirmedRideId?.slice(0, 8).toUpperCase()} has been sent to your email${profile?.sms_notifications_enabled !== false && profile?.phone ? ' and SMS' : ''}.`}
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <button type="button" className="kw-primary-btn" onClick={() => navigate('/rides')}>

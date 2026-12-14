@@ -167,7 +167,9 @@ class _CategoryCarsScreenState extends State<CategoryCarsScreen> {
     final bookingProv = context.watch<BookingProvider>();
     final baseFare = widget.baseFare ?? bookingProv.fareAmount ?? 141.47;
     final finalFare = _calculateFare(baseFare);
-    final fareText = CurrencyService.format(finalFare);
+    final fareText = widget.tier.name == 'Buses'
+        ? 'Quote on request'
+        : CurrencyService.format(finalFare);
 
     final subtleDivider = isDark
         ? const Color(0xFF27272A)

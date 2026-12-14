@@ -16,6 +16,9 @@ class RideRepository {
     String type = 'instant',
     DateTime? scheduledTime,
     String? passengerNote,
+    String? vehicleCategory,
+    String? quoteStatus,
+    DateTime? expiresAt,
   }) async {
     try {
       final response = await _supabase
@@ -30,6 +33,9 @@ class RideRepository {
             'type': type,
             'scheduled_time': scheduledTime?.toIso8601String(),
             if (passengerNote != null && passengerNote.isNotEmpty) 'passenger_note': passengerNote,
+            if (vehicleCategory != null && vehicleCategory.isNotEmpty) 'vehicle_category': vehicleCategory,
+            if (quoteStatus != null && quoteStatus.isNotEmpty) 'quote_status': quoteStatus,
+            if (expiresAt != null) 'expires_at': expiresAt.toIso8601String(),
             'status': 'pending',
           })
           .select()
@@ -44,7 +50,7 @@ class RideRepository {
             .then((_) {})
             .catchError((_) {}),
       ];
-      if (type == 'instant') {
+      if (type == 'instant' && vehicleCategory != 'Buses') {
         tasks.add(
           _supabase.functions
               .invoke(
@@ -65,6 +71,33 @@ class RideRepository {
     } catch (e) {
       throw Exception('Failed to request ride: $e');
     }
+  }
+
+  Future<String> submitBusQuote({
+    required String rideRequestId,
+    required double amount,
+    String? notes,
+  }) async {
+    final res = await _supabase.rpc('submit_bus_quote', params: {
+      'p_ride_request_id': rideRequestId,
+      'p_amount': amount,
+      if (notes != null && notes.isNotEmpty) 'p_notes': notes,
+    });
+    return res.toString();
+  }
+
+  Future<Map<String, dynamic>> declineBusQuote(String quoteId) async {
+    final res = await _supabase.rpc('decline_bus_quote', params: {
+      'p_quote_id': quoteId,
+    });
+    return Map<String, dynamic>.from(res as Map);
+  }
+
+  Future<String> acceptBusQuote(String quoteId) async {
+    final res = await _supabase.rpc('accept_bus_quote', params: {
+      'p_quote_id': quoteId,
+    });
+    return res.toString();
   }
 
   Future<void> acceptRide(String rideId, String driverId) async {

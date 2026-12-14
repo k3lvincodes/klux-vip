@@ -1426,11 +1426,17 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
             passengerCount: ride['passenger_count'] ?? 1,
             pickupAddress: ride['pickup_address'] ?? 'Unknown location',
             dropoffAddress: ride['dropoff_address'] ?? 'Unknown location',
-            fare: ride['fare_amount']?.toString() ?? '0.00',
+            fare: (ride['vehicle_category'] == 'Buses' && (ride['fare_amount'] == null || (ride['fare_amount'] as num) == 0))
+                ? 'Quote'
+                : (ride['fare_amount']?.toString() ?? '0.00'),
             rideId: ride['id'] ?? '',
             onAccept: () {
               final auth = context.read<AuthProvider>();
               if (auth.currentUser == null) return;
+              if (ride['vehicle_category'] == 'Buses') {
+                _showAffiliateBusQuoteDialog(ride);
+                return;
+              }
               final rideProv = context.read<RideProvider>();
               rideProv.acceptRide(
                 rideId: ride['id'],
@@ -1451,5 +1457,81 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
         },
       ),
     );
+  }
+
+  Future<void> _showAffiliateBusQuoteDialog(Map<String, dynamic> ride) async {
+    final amountController = TextEditingController();
+    final notesController = TextEditingController();
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E2026),
+        title: Text(
+          'Submit Bus Quote',
+          style: GoogleFonts.poppins(color: Colors.white, fontWeight: FontWeight.w600),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Pickup: ${ride['pickup_address'] ?? ''}\nDropoff: ${ride['dropoff_address'] ?? ''}',
+              style: GoogleFonts.poppins(color: Colors.white70, fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: amountController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(
+                labelText: 'Quote Amount (USD)',
+                labelStyle: TextStyle(color: Colors.white70),
+                prefixText: '\$ ',
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: notesController,
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(
+                labelText: 'Vehicle / Trip Notes (optional)',
+                labelStyle: TextStyle(color: Colors.white70),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.black),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Send Quote'),
+          ),
+        ],
+      ),
+    );
+
+    if (submitted != true) return;
+    final parsed = double.tryParse(amountController.text.trim());
+    if (parsed == null || parsed <= 0) {
+      if (mounted) CustomToast.showError(context, 'Enter a valid quote amount');
+      return;
+    }
+
+    try {
+      await RideRepository().submitBusQuote(
+        rideRequestId: ride['id'] as String,
+        amount: parsed,
+        notes: notesController.text.trim(),
+      );
+      if (mounted) {
+        CustomToast.showSuccess(context, 'Bus quote sent! Client will review to accept or decline.');
+      }
+    } catch (e) {
+      if (mounted) CustomToast.showError(context, 'Failed to submit quote: $e');
+    }
   }
 }

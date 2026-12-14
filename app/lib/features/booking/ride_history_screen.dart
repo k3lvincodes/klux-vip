@@ -8,9 +8,11 @@ import 'package:intl/intl.dart';
 import 'package:kenick_vip/models/ride.dart';
 import 'package:kenick_vip/providers/booking_provider.dart';
 import 'package:kenick_vip/providers/ride_provider.dart';
+import 'package:kenick_vip/repositories/ride_repository.dart';
 import 'package:kenick_vip/services/currency_service.dart';
 import 'package:kenick_vip/services/location_search_service.dart';
 import 'package:kenick_vip/theme/app_colors.dart';
+import 'package:kenick_vip/widgets/feedback/custom_toast.dart';
 import 'package:kenick_vip/widgets/feedback/shimmer_loading.dart';
 import 'package:kenick_vip/widgets/navigation/kenick_bottom_nav_bar.dart';
 import 'package:latlong2/latlong.dart';
@@ -30,6 +32,7 @@ class _RideHistoryScreenState extends State<RideHistoryScreen>
   int _selectedTabIndex = 0;
 
   List<Map<String, dynamic>> _allRides = [];
+  Map<String, List<Map<String, dynamic>>> _busQuotesByRideId = {};
   bool _isLoading = true;
   String? _countryCode;
   StreamSubscription<List<Map<String, dynamic>>>? _ridesSubscription;
@@ -151,9 +154,30 @@ class _RideHistoryScreenState extends State<RideHistoryScreen>
         return bTime.compareTo(aTime);
       });
 
+      final busIds = combined
+          .where((r) => r['vehicle_category'] == 'Buses')
+          .map((r) => r['id'].toString())
+          .toList();
+      final Map<String, List<Map<String, dynamic>>> quotesMap = {};
+      if (busIds.isNotEmpty) {
+        try {
+          final qRows = await Supabase.instance.client
+              .from('bus_quotes')
+              .select()
+              .inFilter('ride_request_id', busIds)
+              .eq('status', 'pending')
+              .order('created_at', ascending: false);
+          for (final q in List<Map<String, dynamic>>.from(qRows)) {
+            final rid = q['ride_request_id'].toString();
+            quotesMap.putIfAbsent(rid, () => []).add(q);
+          }
+        } catch (_) {}
+      }
+
       if (mounted) {
         setState(() {
           _allRides = combined;
+          _busQuotesByRideId = quotesMap;
           _isLoading = false;
         });
       }
@@ -202,6 +226,15 @@ class _RideHistoryScreenState extends State<RideHistoryScreen>
     final driverId = ride['driver_id'];
     if (driverId != null && driverId.toString().trim().isNotEmpty) {
       return false;
+    }
+
+    // Bus quote requests use a 5-day inactivity window instead of 30 minutes
+    if (ride['vehicle_category'] == 'Buses') {
+      final activityStr = (ride['last_activity_at'] ?? ride['created_at'])?.toString();
+      if (activityStr == null) return false;
+      final activityAt = DateTime.tryParse(activityStr);
+      if (activityAt == null) return false;
+      return DateTime.now().toUtc().difference(activityAt.toUtc()).inDays >= 5;
     }
 
     final createdAtStr = ride['created_at']?.toString();
@@ -631,6 +664,129 @@ class _RideHistoryScreenState extends State<RideHistoryScreen>
               ),
 
               const SizedBox(height: 24),
+
+              if (ride['vehicle_category'] == 'Buses' &&
+                  (ride['status'] as String? ?? '').toLowerCase() == 'pending') ...[
+                Builder(builder: (_) {
+                  final quotes = _busQuotesByRideId[ride['id'].toString()] ?? [];
+                  final declines = (ride['declined_quotes_count'] as num?)?.toInt() ?? 0;
+                  if (quotes.isEmpty) {
+                    return Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      margin: const EdgeInsets.only(bottom: 16),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.primary.withValues(alpha: 0.35)),
+                      ),
+                      child: Text(
+                        'Awaiting affiliate quote ($declines/3 declines used). Cancels automatically after 3 declines or 5 days of inactivity.',
+                        style: GoogleFonts.poppins(fontSize: 12.5, color: cs.onSurface),
+                      ),
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Affiliate Quotes ($declines/3 declines)',
+                        style: GoogleFonts.poppins(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      ...quotes.map((q) {
+                        final qAmt = (q['quoted_amount'] as num?)?.toDouble() ?? 0.0;
+                        final qId = q['id'].toString();
+                        final qNotes = q['notes']?.toString() ?? '';
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: cs.surfaceContainerHighest.withValues(alpha: 0.4),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Quoted Amount: ${CurrencyService.format(qAmt, _countryCode)}',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: cs.onSurface,
+                                ),
+                              ),
+                              if (qNotes.isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Text(qNotes, style: GoogleFonts.poppins(fontSize: 12, color: cs.onSurfaceVariant)),
+                              ],
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: () async {
+                                        try {
+                                          final res = await RideRepository().declineBusQuote(qId);
+                                          if (ctx.mounted) Navigator.of(ctx).pop();
+                                          if (mounted) {
+                                            final cancelled = res['reservation_cancelled'] == true;
+                                            CustomToast.showInfo(
+                                              context,
+                                              cancelled
+                                                  ? 'Reservation cancelled after 3 declined quotes.'
+                                                  : 'Quote declined.',
+                                            );
+                                            _loadRides();
+                                          }
+                                        } catch (e) {
+                                          if (mounted) CustomToast.showError(context, 'Failed to decline: $e');
+                                        }
+                                      },
+                                      child: const Text('Decline'),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: ElevatedButton(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: AppColors.primary,
+                                        foregroundColor: Colors.black,
+                                      ),
+                                      onPressed: () async {
+                                        try {
+                                          final acceptedRideId = await RideRepository().acceptBusQuote(qId);
+                                          if (!mounted) return;
+                                          context.read<RideProvider>().setCurrentRideId(acceptedRideId);
+                                          if (ctx.mounted) Navigator.of(ctx).pop();
+                                          context.push('/booking-payment', extra: {
+                                            'fareAmount': qAmt,
+                                            'tipAmount': 0.0,
+                                            'countryCode': _countryCode,
+                                          });
+                                        } catch (e) {
+                                          if (mounted) CustomToast.showError(context, 'Failed to accept: $e');
+                                        }
+                                      },
+                                      child: const Text('Accept & Pay'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                      const SizedBox(height: 12),
+                    ],
+                  );
+                }),
+              ],
 
               if (isUpcoming) ...[
                 SizedBox(

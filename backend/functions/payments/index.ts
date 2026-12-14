@@ -357,7 +357,7 @@ Deno.serve(async (req) => {
 
         const [{ data: driverProfile }, { data: ride }, { data: paidTx }, { data: existingPayout }] = await Promise.all([
           supabase.from('profiles').select('stripe_connect_id').eq('id', driver_id).single(),
-          supabase.from('rides').select('driver_id, status, fare_amount').eq('id', ride_id).single(),
+          supabase.from('rides').select('driver_id, status, fare_amount, is_bus_quote, platform_fee_rate, platform_fee_amount').eq('id', ride_id).single(),
           supabase
             .from('transactions')
             .select('amount, status')
@@ -389,7 +389,12 @@ Deno.serve(async (req) => {
           return jsonResponse({ error: 'Payout already processed for this ride' }, 409)
         }
 
-        const payoutAmount = Number(paidTx.amount ?? ride.fare_amount ?? 0)
+        const grossAmount = Number(paidTx.amount ?? ride.fare_amount ?? 0)
+        const feeRate = ride.is_bus_quote ? 0.30 : Number(ride.platform_fee_rate ?? 0)
+        const platformFee = ride.platform_fee_amount
+          ? Number(ride.platform_fee_amount)
+          : Math.round(grossAmount * feeRate * 100) / 100
+        const payoutAmount = Math.round((grossAmount - platformFee) * 100) / 100
         if (!Number.isFinite(payoutAmount) || payoutAmount <= 0) {
           return jsonResponse({ error: 'Invalid payout amount' }, 400)
         }
@@ -399,7 +404,12 @@ Deno.serve(async (req) => {
           amount: Math.round(payoutAmount * 100),
           currency: 'usd',
           destination: stripe_connect_id,
-          metadata: { ride_id, driver_id },
+          metadata: {
+            ride_id,
+            driver_id,
+            gross_amount: String(grossAmount),
+            platform_fee: String(platformFee),
+          },
         }, { idempotencyKey })
 
         await supabase.from('transactions').insert({

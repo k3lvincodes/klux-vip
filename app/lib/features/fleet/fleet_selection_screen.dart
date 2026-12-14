@@ -573,11 +573,11 @@ class _FleetSelectionScreenState extends State<FleetSelectionScreen> {
                           ),
                         ),
                         Text(
-                          fareText,
+                          tier.name == 'Buses' ? 'Quote on request' : fareText,
                           style: GoogleFonts.poppins(
-                            fontSize: 18,
+                            fontSize: tier.name == 'Buses' ? 13.5 : 18,
                             fontWeight: FontWeight.w600,
-                            color: cs.onSurface,
+                            color: tier.name == 'Buses' ? AppColors.primary : cs.onSurface,
                           ),
                         ),
                       ],

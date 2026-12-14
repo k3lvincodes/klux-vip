@@ -572,7 +572,8 @@ class _ConfirmReservationScreenState extends State<ConfirmReservationScreen> {
 
       final combinedNote = notesList.join(' | ');
 
-      bookingProv.setTip(_selectedTipAmount);
+      final isBusBooking = widget.category == 'Buses';
+      bookingProv.setTip(isBusBooking ? 0.0 : _selectedTipAmount);
 
       final rideId = await RideRepository().requestRide(
         passengerId: user.id,
@@ -582,17 +583,25 @@ class _ConfirmReservationScreenState extends State<ConfirmReservationScreen> {
         pickupLng: pickupLng,
         dropoffLat: dropoffLat,
         dropoffLng: dropoffLng,
-        fareAmount: _totalWithTip,
+        fareAmount: isBusBooking ? 0.0 : _totalWithTip,
         type: bookingProv.bookingType,
         scheduledTime: bookingProv.scheduledTime,
         passengerNote: combinedNote,
+        vehicleCategory: widget.category,
+        quoteStatus: isBusBooking ? 'awaiting_quote' : 'none',
+        expiresAt: isBusBooking ? DateTime.now().toUtc().add(const Duration(days: 5)) : null,
       );
 
       bookingProv.setRideId(rideId);
       await BookingDraftService.clearDraft();
 
       if (mounted) {
-        CustomToast.showSuccess(context, 'Ride reserved successfully! Chauffeur dispatch initiated.');
+        CustomToast.showSuccess(
+          context,
+          isBusBooking
+              ? 'Bus reservation request sent! Awaiting affiliate quote.'
+              : 'Ride reserved successfully! Chauffeur dispatch initiated.',
+        );
         context.go('/passenger-home');
       }
     } catch (e) {
