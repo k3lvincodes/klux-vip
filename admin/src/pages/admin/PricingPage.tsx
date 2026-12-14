@@ -5,10 +5,21 @@ import { useToast } from '../../context/ToastContext';
 import { AdminDrawer } from '../../components/ui/AdminDrawer';
 import { InlineConfirmButton } from '../../components/ui/InlineConfirmButton';
 
+type PricingCategory = 'Sedans' | 'SUVs' | 'Vans';
+const PRICING_CATEGORIES: PricingCategory[] = ['Sedans', 'SUVs', 'Vans'];
+
 interface CountryState {
   name: string;
   vipAmount: number;
   inherited: boolean;
+}
+
+interface CategoryRateSet {
+  vipAmount: number;
+  perKmRate: number;
+  baseFare: number;
+  perMinuteRate: number;
+  states: CountryState[];
 }
 
 interface SelectedCountry {
@@ -16,11 +27,8 @@ interface SelectedCountry {
   name: string;
   flag: string;
   currencySymbol: string;
-  vipAmount: number;
-  perKmRate: number;
-  baseFare: number;
-  perMinuteRate: number;
-  states: CountryState[];
+  activeCategory: PricingCategory;
+  categories: Record<PricingCategory, CategoryRateSet>;
   expanded: boolean;
 }
 
@@ -28,6 +36,7 @@ interface FareRate {
   id: string;
   country_code: string;
   state_or_region: string | null;
+  vehicle_category?: string | null;
   vip_amount: number | null;
   per_km_rate: number | null;
   base_fare: number | null;
@@ -340,29 +349,46 @@ export default function PricingPage() {
         if (!info) continue;
         processed.add(code);
 
-        const existing = grouped.get(code);
-        const countryDefault = existing?.find(r => !r.state_or_region);
-        const stateRates = existing?.filter(r => r.state_or_region) || [];
-
+        const existing = grouped.get(code) || [];
         const defaults = getDefaultRates(code);
+        const legacyDefault = existing.find(
+          r => !r.state_or_region && (!r.vehicle_category || r.vehicle_category === 'Default')
+        );
+
+        const categories = {} as Record<PricingCategory, CategoryRateSet>;
+        for (const cat of PRICING_CATEGORIES) {
+          const catRows = existing.filter(r => r.vehicle_category === cat);
+          const catCountryRow = catRows.find(r => !r.state_or_region) || legacyDefault;
+          const catStateRows = catRows.filter(r => r.state_or_region);
+
+          const baseFare = catCountryRow?.base_fare ?? defaults.baseFare;
+          const perKmRate = catCountryRow?.per_km_rate ?? defaults.perKmRate;
+          const perMinuteRate = catCountryRow?.per_minute_rate ?? defaults.perMinuteRate;
+          const vipAmount = catCountryRow?.vip_amount ?? 0;
+
+          categories[cat] = {
+            vipAmount,
+            perKmRate,
+            baseFare,
+            perMinuteRate,
+            states: info.states.map(s => {
+              const match = catStateRows.find(r => r.state_or_region === s);
+              return {
+                name: s,
+                vipAmount: match?.vip_amount ?? vipAmount,
+                inherited: !match,
+              };
+            }),
+          };
+        }
 
         result.push({
           code,
           name: info.name,
           flag: info.flag,
           currencySymbol: getCurrency(code).symbol,
-          vipAmount: countryDefault?.vip_amount ?? 0,
-          perKmRate: countryDefault?.per_km_rate ?? defaults.perKmRate,
-          baseFare: countryDefault?.base_fare ?? defaults.baseFare,
-          perMinuteRate: countryDefault?.per_minute_rate ?? defaults.perMinuteRate,
-          states: info.states.map(s => {
-            const match = stateRates.find(r => r.state_or_region === s);
-            return {
-              name: s,
-              vipAmount: match?.vip_amount ?? countryDefault?.vip_amount ?? 0,
-              inherited: !match,
-            };
-          }),
+          activeCategory: 'Sedans',
+          categories,
           expanded: false,
         });
       }
@@ -384,28 +410,38 @@ export default function PricingPage() {
     setModalError('');
 
     const defaults = getDefaultRates(code);
+    const categories = {} as Record<PricingCategory, CategoryRateSet>;
+    for (const cat of PRICING_CATEGORIES) {
+      categories[cat] = {
+        vipAmount: 0,
+        perKmRate: defaults.perKmRate,
+        baseFare: defaults.baseFare,
+        perMinuteRate: defaults.perMinuteRate,
+        states: info.states.map(s => ({ name: s, vipAmount: 0, inherited: true })),
+      };
+    }
 
     const newCountry: SelectedCountry = {
       code,
       name: info.name,
       flag: info.flag,
       currencySymbol: getCurrency(code).symbol,
-      vipAmount: 0,
-      perKmRate: defaults.perKmRate,
-      baseFare: defaults.baseFare,
-      perMinuteRate: defaults.perMinuteRate,
-      states: info.states.map(s => ({ name: s, vipAmount: 0, inherited: true })),
+      activeCategory: 'Sedans',
+      categories,
       expanded: false,
     };
 
-    const { error } = await supabase.from('fare_rates').insert({
-      country_code: code.toLowerCase(),
-      state_or_region: null,
-      per_km_rate: defaults.perKmRate,
-      base_fare: defaults.baseFare,
-      per_minute_rate: defaults.perMinuteRate,
-      vip_amount: 0,
-    });
+    const { error } = await supabase.from('fare_rates').insert(
+      PRICING_CATEGORIES.map(cat => ({
+        country_code: code.toLowerCase(),
+        state_or_region: null,
+        vehicle_category: cat,
+        per_km_rate: defaults.perKmRate,
+        base_fare: defaults.baseFare,
+        per_minute_rate: defaults.perMinuteRate,
+        vip_amount: 0,
+      }))
+    );
 
     if (error) {
       setModalError(error.message || 'Failed to add jurisdiction. Please try again.');
@@ -431,89 +467,163 @@ export default function PricingPage() {
     toast.success('Operating jurisdiction removed');
   }
 
-  async function updateCountryRates(code: string, patch: { perKmRate?: number; baseFare?: number; perMinuteRate?: number }) {
-    const { data: existing } = await supabase
-      .from('fare_rates')
-      .select('id')
-      .eq('country_code', code.toLowerCase())
-      .is('state_or_region', null)
-      .maybeSingle();
-
-    const dbPatch: Partial<Record<string, number>> = {};
-    if (patch.perKmRate !== undefined) dbPatch.per_km_rate = patch.perKmRate;
-    if (patch.baseFare !== undefined) dbPatch.base_fare = patch.baseFare;
-    if (patch.perMinuteRate !== undefined) dbPatch.per_minute_rate = patch.perMinuteRate;
-
-    let error;
-    if (existing) {
-      ({ error } = await supabase.from('fare_rates').update(dbPatch).eq('id', existing.id));
-    } else {
-      const defaults = getDefaultRates(code);
-      ({ error } = await supabase.from('fare_rates').insert({
-        country_code: code.toLowerCase(),
-        state_or_region: null,
-        vip_amount: 0,
-        per_km_rate: patch.perKmRate ?? defaults.perKmRate,
-        base_fare: patch.baseFare ?? defaults.baseFare,
-        per_minute_rate: patch.perMinuteRate ?? defaults.perMinuteRate,
-      }));
-    }
-
-    if (error) {
-      toast.error('Failed to update rates');
-      return;
-    }
-    setSelectedCountries(prev => prev.map(c => (c.code === code ? { ...c, ...patch } : c)));
-    toast.success('Fare rates updated');
+  function setCountryActiveCategory(code: string, category: PricingCategory) {
+    setSelectedCountries(prev =>
+      prev.map(c => (c.code === code ? { ...c, activeCategory: category } : c))
+    );
   }
 
-  async function updateStateVip(code: string, stateName: string, amount: number) {
-    const { data: existing } = await supabase
-      .from('fare_rates')
-      .select('id')
-      .eq('country_code', code.toLowerCase())
-      .eq('state_or_region', stateName)
-      .maybeSingle();
-
-    let error;
-    if (existing) {
-      ({ error } = await supabase.from('fare_rates').update({ vip_amount: amount }).eq('id', existing.id));
-    } else {
-      const defaults = getDefaultRates(code);
-      ({ error } = await supabase.from('fare_rates').insert({
-        country_code: code.toLowerCase(),
-        state_or_region: stateName,
-        vip_amount: amount,
-        per_km_rate: defaults.perKmRate,
-        base_fare: defaults.baseFare,
-        per_minute_rate: defaults.perMinuteRate,
-      }));
-    }
-
-    if (error) return;
-
+  function setLocalCategoryRates(
+    code: string,
+    category: PricingCategory,
+    patch: Partial<Pick<CategoryRateSet, 'perKmRate' | 'baseFare' | 'perMinuteRate' | 'vipAmount'>>
+  ) {
     setSelectedCountries(prev =>
       prev.map(c =>
         c.code === code
-          ? { ...c, states: c.states.map(s => s.name === stateName ? { ...s, vipAmount: amount, inherited: false } : s) }
+          ? {
+              ...c,
+              categories: {
+                ...c.categories,
+                [category]: { ...c.categories[category], ...patch },
+              },
+            }
           : c
       )
     );
   }
 
-  async function resetStateToInherit(code: string, stateName: string) {
+  async function saveCategoryRates(
+    code: string,
+    category: PricingCategory,
+    rates: Pick<CategoryRateSet, 'perKmRate' | 'baseFare' | 'perMinuteRate' | 'vipAmount'>
+  ) {
+    const cleanBase = Math.max(0, Number.isFinite(rates.baseFare) ? rates.baseFare : 0);
+    const cleanKm = Math.max(0, Number.isFinite(rates.perKmRate) ? rates.perKmRate : 0);
+    const cleanMin = Math.max(0, Number.isFinite(rates.perMinuteRate) ? rates.perMinuteRate : 0);
+    const cleanVip = Math.max(0, Number.isFinite(rates.vipAmount) ? rates.vipAmount : 0);
+
+    const { data: existing } = await supabase
+      .from('fare_rates')
+      .select('id')
+      .eq('country_code', code.toLowerCase())
+      .eq('vehicle_category', category)
+      .is('state_or_region', null)
+      .maybeSingle();
+
+    const dbPatch = {
+      per_km_rate: cleanKm,
+      base_fare: cleanBase,
+      per_minute_rate: cleanMin,
+      vip_amount: cleanVip,
+    };
+
+    let error;
+    if (existing) {
+      ({ error } = await supabase.from('fare_rates').update(dbPatch).eq('id', existing.id));
+    } else {
+      ({ error } = await supabase.from('fare_rates').insert({
+        country_code: code.toLowerCase(),
+        state_or_region: null,
+        vehicle_category: category,
+        ...dbPatch,
+      }));
+    }
+
+    if (error) {
+      toast.error(`Failed to update ${category} rates`);
+      return;
+    }
+    toast.success(`${category} rates saved`);
+  }
+
+  function setLocalStateVip(code: string, category: PricingCategory, stateName: string, amount: number) {
+    setSelectedCountries(prev =>
+      prev.map(c =>
+        c.code === code
+          ? {
+              ...c,
+              categories: {
+                ...c.categories,
+                [category]: {
+                  ...c.categories[category],
+                  states: c.categories[category].states.map(s =>
+                    s.name === stateName ? { ...s, vipAmount: amount, inherited: false } : s
+                  ),
+                },
+              },
+            }
+          : c
+      )
+    );
+  }
+
+  async function saveStateVip(code: string, category: PricingCategory, stateName: string, amount: number) {
+    const cleanAmount = Math.max(0, Number.isFinite(amount) ? amount : 0);
+    const country = selectedCountries.find(c => c.code === code);
+    const catRates = country?.categories[category];
+    const defaults = getDefaultRates(code);
+
+    const { data: existing } = await supabase
+      .from('fare_rates')
+      .select('id')
+      .eq('country_code', code.toLowerCase())
+      .eq('vehicle_category', category)
+      .eq('state_or_region', stateName)
+      .maybeSingle();
+
+    let error;
+    if (existing) {
+      ({ error } = await supabase.from('fare_rates').update({ vip_amount: cleanAmount }).eq('id', existing.id));
+    } else {
+      ({ error } = await supabase.from('fare_rates').insert({
+        country_code: code.toLowerCase(),
+        state_or_region: stateName,
+        vehicle_category: category,
+        vip_amount: cleanAmount,
+        per_km_rate: catRates?.perKmRate ?? defaults.perKmRate,
+        base_fare: catRates?.baseFare ?? defaults.baseFare,
+        per_minute_rate: catRates?.perMinuteRate ?? defaults.perMinuteRate,
+      }));
+    }
+
+    if (error) {
+      toast.error(`Failed to save ${stateName} override`);
+      return;
+    }
+    toast.success(`${stateName} (${category}) override saved`);
+  }
+
+  async function resetStateToInherit(code: string, category: PricingCategory, stateName: string) {
     const { error } = await supabase
       .from('fare_rates')
       .delete()
       .eq('country_code', code.toLowerCase())
+      .eq('vehicle_category', category)
       .eq('state_or_region', stateName);
 
-    if (error) return;
+    if (error) {
+      toast.error(`Failed to reset ${stateName}`);
+      return;
+    }
 
     setSelectedCountries(prev =>
       prev.map(c =>
         c.code === code
-          ? { ...c, states: c.states.map(s => s.name === stateName ? { ...s, vipAmount: c.baseFare, inherited: true } : s) }
+          ? {
+              ...c,
+              categories: {
+                ...c.categories,
+                [category]: {
+                  ...c.categories[category],
+                  states: c.categories[category].states.map(s =>
+                    s.name === stateName
+                      ? { ...s, vipAmount: c.categories[category].vipAmount, inherited: true }
+                      : s
+                  ),
+                },
+              },
+            }
           : c
       )
     );
@@ -535,9 +645,12 @@ export default function PricingPage() {
     );
   }, [searchQuery, selectedCountries]);
 
-  const totalRegions = selectedCountries.reduce((sum, c) => sum + c.states.length, 0);
+  const totalRegions = selectedCountries.reduce((sum, c) => sum + c.categories[c.activeCategory].states.length, 0);
   const customRegions = selectedCountries.reduce(
-    (sum, c) => sum + c.states.filter(s => !s.inherited).length,
+    (sum, c) => sum + PRICING_CATEGORIES.reduce(
+      (catSum, cat) => catSum + c.categories[cat].states.filter(s => !s.inherited).length,
+      0
+    ),
     0
   );
 
@@ -585,7 +698,7 @@ export default function PricingPage() {
         <div className="admin-kpi-card">
           <div>
             <span className="admin-kpi-label">Active Base Rates</span>
-            <div className="admin-kpi-value">{selectedCountries.filter(c => c.baseFare > 0).length}</div>
+            <div className="admin-kpi-value">{selectedCountries.filter(c => c.categories[c.activeCategory].baseFare > 0).length}</div>
           </div>
           <div className="admin-kpi-icon" style={{ background: 'rgba(16, 185, 129, 0.08)', color: 'var(--admin-success)', borderColor: 'rgba(16, 185, 129, 0.2)' }}>
             <DollarSign size={18} />
@@ -725,7 +838,7 @@ export default function PricingPage() {
                   <div>
                     <div style={{ fontWeight: 700, fontSize: '0.95rem', color: '#fff' }}>{country.name}</div>
                     <div style={{ fontSize: '0.72rem', color: '#71717a' }}>
-                      ISO Code: {country.code} · {country.states.length} Regional Territories
+                      ISO Code: {country.code} · {country.categories[country.activeCategory].states.length} Regional Territories
                     </div>
                   </div>
                 </div>
@@ -741,9 +854,9 @@ export default function PricingPage() {
                     padding: '0.35rem 0.75rem', 
                     borderRadius: 8 
                   }}>
-                    <span style={{ fontSize: '0.68rem', color: '#a1a1aa', fontWeight: 600, textTransform: 'uppercase' }}>Base</span>
+                    <span style={{ fontSize: '0.68rem', color: '#a1a1aa', fontWeight: 600, textTransform: 'uppercase' }}>{country.activeCategory} Base</span>
                     <span style={{ fontWeight: 700, color: '#fff', fontSize: '0.88rem', fontVariantNumeric: 'tabular-nums' }}>
-                      {country.currencySymbol}{country.baseFare.toFixed(2)}
+                      {country.currencySymbol}{country.categories[country.activeCategory].baseFare.toFixed(2)}
                     </span>
                   </div>
 
@@ -764,14 +877,43 @@ export default function PricingPage() {
               </div>
 
               {/* Accordion Rates Body */}
-              {country.expanded && (
+              {country.expanded && (() => {
+                const activeCat = country.activeCategory;
+                const catRates = country.categories[activeCat];
+                return (
                 <div style={{ padding: '1.35rem', background: '#0e0e11' }}>
-                  
+                  {/* Vehicle Category Tabs (Sedans, SUVs, Vans; Buses hidden) */}
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: '1.25rem' }}>
+                    {PRICING_CATEGORIES.map(cat => {
+                      const isActive = cat === activeCat;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setCountryActiveCategory(country.code, cat)}
+                          style={{
+                            padding: '0.45rem 1rem',
+                            borderRadius: 9999,
+                            fontSize: '0.78rem',
+                            fontWeight: 700,
+                            border: isActive ? '1px solid #F4C522' : '1px solid rgba(255,255,255,0.1)',
+                            background: isActive ? 'rgba(244,197,34,0.14)' : '#121215',
+                            color: isActive ? '#F4C522' : '#a1a1aa',
+                            cursor: 'pointer',
+                            transition: 'all 0.15s ease',
+                          }}
+                        >
+                          {cat}
+                        </button>
+                      );
+                    })}
+                  </div>
+
                   {/* Base Rates Form Grid */}
                   <div style={{ marginBottom: '1.5rem' }}>
                     <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#a1a1aa', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: 6 }}>
                       <DollarSign size={13} color="var(--admin-primary)" />
-                      Baseline Tariff Parameters ({country.currencySymbol} - {getCurrency(country.code).code})
+                      {activeCat} Tariff Parameters ({country.currencySymbol} - {getCurrency(country.code).code})
                     </div>
 
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem' }}>
@@ -787,8 +929,9 @@ export default function PricingPage() {
                             type="number"
                             step="0.01"
                             min="0"
-                            value={country.baseFare}
-                            onChange={e => updateCountryRates(country.code, { baseFare: parseFloat(e.target.value) || 0 })}
+                            value={catRates.baseFare}
+                            onChange={e => setLocalCategoryRates(country.code, activeCat, { baseFare: Math.max(0, parseFloat(e.target.value) || 0) })}
+                            onBlur={() => saveCategoryRates(country.code, activeCat, catRates)}
                             className="admin-input"
                             style={{ fontWeight: 700, fontSize: '0.95rem' }}
                           />
@@ -806,8 +949,9 @@ export default function PricingPage() {
                             type="number"
                             step="0.01"
                             min="0"
-                            value={country.perKmRate}
-                            onChange={e => updateCountryRates(country.code, { perKmRate: parseFloat(e.target.value) || 0 })}
+                            value={catRates.perKmRate}
+                            onChange={e => setLocalCategoryRates(country.code, activeCat, { perKmRate: Math.max(0, parseFloat(e.target.value) || 0) })}
+                            onBlur={() => saveCategoryRates(country.code, activeCat, catRates)}
                             className="admin-input"
                             style={{ fontWeight: 700, fontSize: '0.95rem' }}
                           />
@@ -825,8 +969,29 @@ export default function PricingPage() {
                             type="number"
                             step="0.01"
                             min="0"
-                            value={country.perMinuteRate}
-                            onChange={e => updateCountryRates(country.code, { perMinuteRate: parseFloat(e.target.value) || 0 })}
+                            value={catRates.perMinuteRate}
+                            onChange={e => setLocalCategoryRates(country.code, activeCat, { perMinuteRate: Math.max(0, parseFloat(e.target.value) || 0) })}
+                            onBlur={() => saveCategoryRates(country.code, activeCat, catRates)}
+                            className="admin-input"
+                            style={{ fontWeight: 700, fontSize: '0.95rem' }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* VIP Surcharge */}
+                      <div style={{ background: '#121215', border: '1px solid rgba(255,255,255,0.06)', borderRadius: 10, padding: '0.85rem' }}>
+                        <label style={{ display: 'block', fontSize: '0.7rem', color: '#71717a', fontWeight: 600, textTransform: 'uppercase', marginBottom: 4 }}>
+                          VIP Surcharge
+                        </label>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span style={{ color: '#71717a', fontWeight: 600 }}>{country.currencySymbol}</span>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            value={catRates.vipAmount}
+                            onChange={e => setLocalCategoryRates(country.code, activeCat, { vipAmount: Math.max(0, parseFloat(e.target.value) || 0) })}
+                            onBlur={() => saveCategoryRates(country.code, activeCat, catRates)}
                             className="admin-input"
                             style={{ fontWeight: 700, fontSize: '0.95rem' }}
                           />
@@ -841,15 +1006,15 @@ export default function PricingPage() {
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
                       <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#a1a1aa', textTransform: 'uppercase', letterSpacing: '0.06em', display: 'flex', alignItems: 'center', gap: 6 }}>
                         <MapPin size={13} color="var(--admin-info)" />
-                        Regional Overrides ({country.states.length} Subdivisions)
+                        {activeCat} Regional VIP Surcharges ({catRates.states.length} Subdivisions)
                       </span>
                       <span style={{ fontSize: '0.7rem', color: '#52525b' }}>
-                        Unset regions inherit country base fare automatically
+                        Unset regions inherit country {activeCat} VIP surcharge automatically
                       </span>
                     </div>
 
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '0.6rem', maxHeight: '360px', overflowY: 'auto', paddingRight: 4 }}>
-                      {[...country.states].sort((a, b) => a.name.localeCompare(b.name)).map(state => (
+                      {[...catRates.states].sort((a, b) => a.name.localeCompare(b.name)).map(state => (
                         <div 
                           key={state.name}
                           style={{ 
@@ -873,7 +1038,7 @@ export default function PricingPage() {
                               <button
                                 className="admin-icon-btn"
                                 style={{ width: 22, height: 22 }}
-                                onClick={() => resetStateToInherit(country.code, state.name)}
+                                onClick={() => resetStateToInherit(country.code, activeCat, state.name)}
                                 title="Reset to country default"
                               >
                                 <RotateCcw size={11} />
@@ -887,7 +1052,8 @@ export default function PricingPage() {
                                 step="0.01"
                                 min="0"
                                 value={state.vipAmount}
-                                onChange={e => updateStateVip(country.code, state.name, parseFloat(e.target.value) || 0)}
+                                onChange={e => setLocalStateVip(country.code, activeCat, state.name, Math.max(0, parseFloat(e.target.value) || 0))}
+                                onBlur={() => saveStateVip(country.code, activeCat, state.name, state.vipAmount)}
                                 className="admin-input"
                                 style={{ padding: '3px 6px', fontSize: '0.8rem', textAlign: 'right' }}
                               />
@@ -899,7 +1065,8 @@ export default function PricingPage() {
                   </div>
 
                 </div>
-              )}
+                );
+              })()}
             </div>
           ))}
         </div>

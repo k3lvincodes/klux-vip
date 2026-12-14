@@ -157,15 +157,22 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'Payment processing not configured' }, 500)
     }
 
-    const { data: fareRates } = await supabase
+    const { data: fareRows } = await supabase
       .from('fare_rates')
-      .select('base_fare, per_km_rate')
-      .limit(1)
-      .maybeSingle()
+      .select('base_fare, per_km_rate, vip_amount, vehicle_category')
+      .is('state_or_region', null)
 
-    if (fareRates) {
+    const matchedRate =
+      (fareRows || []).find((r) => r.vehicle_category === vehicle_type) ||
+      (fareRows || []).find((r) => !r.vehicle_category || r.vehicle_category === 'Default') ||
+      (fareRows || [])[0]
+
+    if (matchedRate) {
       const distanceKm = calculateDistanceKm(pickup_lat, pickup_lng, dropoff_lat, dropoff_lng)
-      const expectedFare = Number(fareRates.base_fare) + distanceKm * Number(fareRates.per_km_rate)
+      const expectedFare =
+        Number(matchedRate.base_fare) +
+        distanceKm * Number(matchedRate.per_km_rate) +
+        Number(matchedRate.vip_amount || 0)
       const tolerance = Math.max(expectedFare * 0.25, 25)
 
       if (Math.abs(fare_amount - expectedFare) > tolerance) {

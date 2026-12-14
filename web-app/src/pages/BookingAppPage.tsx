@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -29,7 +29,9 @@ import { extractAirportCode, isAirportAddress } from '../services/airportDetecti
 import {
   EXPERIENCE_CATEGORIES,
   getAllFleetCarsWithChauffeurStatus,
+  getCategoryFareRates,
   getMinTipPercentage,
+  type CategoryFareRate,
   type FleetCategoryTier,
   type FleetVehicleItem,
 } from '../services/fleetService';
@@ -107,6 +109,7 @@ export default function BookingAppPage() {
 
   // Step 2: Your experience / Category cars
   const [fleetCars, setFleetCars] = useState<FleetVehicleItem[]>([]);
+  const [categoryRates, setCategoryRates] = useState<Record<string, CategoryFareRate>>({});
   const [loadingFleet, setLoadingFleet] = useState(false);
   const [selectedTier, setSelectedTier] = useState<FleetCategoryTier>(EXPERIENCE_CATEGORIES[0]);
   const [selectedCar, setSelectedCar] = useState<FleetVehicleItem | null>(null);
@@ -150,6 +153,7 @@ export default function BookingAppPage() {
       setMinTipPercent(minPct);
       setSelectedTipPercent((prev) => (prev < minPct ? minPct : prev));
     });
+    getCategoryFareRates('US').then(setCategoryRates).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -174,9 +178,25 @@ export default function BookingAppPage() {
     return 141.47;
   }, [rideType, byTheHourDuration, pickupLocation, dropoffLocation]);
 
+  const computeTierFare = useCallback(
+    (tier: FleetCategoryTier) => {
+      if (rideType === 'By-the-hour') {
+        return Number((baseFare * tier.priceMultiplier).toFixed(2));
+      }
+      const catRate = tier.name !== 'Buses' ? categoryRates[tier.name] : undefined;
+      if (catRate && pickupLocation && dropoffLocation) {
+        const km = Math.max(5, haversineKm(pickupLocation.lat, pickupLocation.lng, dropoffLocation.lat, dropoffLocation.lng));
+        const multiplier = rideType === 'Round trip' ? 1.85 : 1.0;
+        return Number(((catRate.baseFare + km * catRate.perKmRate + catRate.vipAmount) * multiplier).toFixed(2));
+      }
+      return Number((baseFare * tier.priceMultiplier).toFixed(2));
+    },
+    [rideType, baseFare, categoryRates, pickupLocation, dropoffLocation]
+  );
+
   const tierFare = useMemo(
-    () => Number((baseFare * selectedTier.priceMultiplier).toFixed(2)),
-    [baseFare, selectedTier]
+    () => computeTierFare(selectedTier),
+    [computeTierFare, selectedTier]
   );
 
   const minTipAmount = useMemo(
@@ -987,7 +1007,7 @@ export default function BookingAppPage() {
                   {availableCategories.map((tier) => {
                     const tierCars = fleetCars.filter((c) => c.category === tier.name);
                     const leadCar = tierCars[0];
-                    const fare = (baseFare * tier.priceMultiplier).toFixed(2);
+                    const fare = computeTierFare(tier).toFixed(2);
                     const isSelected = selectedTier.name === tier.name;
 
                     return (

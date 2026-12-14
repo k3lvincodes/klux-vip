@@ -6,9 +6,11 @@ class FareRate {
     required this.id,
     required this.countryCode,
     this.stateOrRegion,
+    this.vehicleCategory = 'Default',
     required this.perKmRate,
     required this.baseFare,
     required this.perMinuteRate,
+    this.vipAmount = 0.0,
     required this.currencyCode,
     required this.currencySymbol,
   });
@@ -20,6 +22,7 @@ class FareRate {
     double base = (map['base_fare'] as num).toDouble();
     double perKm = (map['per_km_rate'] as num).toDouble();
     double perMin = (map['per_minute_rate'] as num).toDouble();
+    final double vip = (map['vip_amount'] as num?)?.toDouble() ?? 0.0;
 
     // If database has placeholder USD-scale values for Nigeria (e.g. 1.20, 2.00)
     // sanitize to proper NGN rates
@@ -33,9 +36,11 @@ class FareRate {
       id: map['id'] as String,
       countryCode: country,
       stateOrRegion: map['state_or_region'] as String?,
+      vehicleCategory: (map['vehicle_category'] as String?) ?? 'Default',
       perKmRate: perKm,
       baseFare: base,
       perMinuteRate: perMin,
+      vipAmount: vip,
       currencyCode: currency.code,
       currencySymbol: currency.symbol,
     );
@@ -44,9 +49,11 @@ class FareRate {
   final String id;
   final String countryCode;
   final String? stateOrRegion;
+  final String vehicleCategory;
   final double perKmRate;
   final double baseFare;
   final double perMinuteRate;
+  final double vipAmount;
   final String currencyCode;
   final String currencySymbol;
 }
@@ -67,24 +74,33 @@ class FareRateService {
     'FR': {'baseFare': 3.20, 'perKmRate': 1.70, 'perMinuteRate': 0.42},
   };
 
-  static Future<FareRate> getRate(String countryCode) async {
+  static Future<FareRate> getRate(
+    String countryCode, {
+    String vehicleCategory = 'Default',
+    String? stateOrRegion,
+  }) async {
     final upperCountry = countryCode.toUpperCase();
-    final cached = _cache[upperCountry];
+    final cacheKey = '$upperCountry|${stateOrRegion ?? ''}|$vehicleCategory';
+    final cached = _cache[cacheKey];
     if (cached != null && !cached.isExpired) {
       return cached.rate;
     }
 
     try {
-      final data = await _supabase
+      final rows = await _supabase
           .from('fare_rates')
           .select()
-          .eq('country_code', upperCountry)
-          .isFilter('state_or_region', null)
-          .maybeSingle();
+          .ilike('country_code', upperCountry);
 
-      if (data != null) {
-        final rate = FareRate.fromMap(data);
-        _cache[upperCountry] = _CachedRate(rate);
+      final list = List<Map<String, dynamic>>.from(rows as List);
+      Map<String, dynamic>? pick = _matchRow(list, vehicleCategory, stateOrRegion) ??
+          _matchRow(list, vehicleCategory, null) ??
+          _matchRow(list, 'Default', stateOrRegion) ??
+          _matchRow(list, 'Default', null);
+
+      if (pick != null) {
+        final rate = FareRate.fromMap(pick);
+        _cache[cacheKey] = _CachedRate(rate);
         return rate;
       }
     } catch (_) {}
@@ -95,14 +111,47 @@ class FareRateService {
     final fallback = FareRate(
       id: 'default',
       countryCode: upperCountry,
+      vehicleCategory: vehicleCategory,
       perKmRate: defaults['perKmRate']!,
       baseFare: defaults['baseFare']!,
       perMinuteRate: defaults['perMinuteRate']!,
       currencyCode: currency.code,
       currencySymbol: currency.symbol,
     );
-    _cache[upperCountry] = _CachedRate(fallback);
+    _cache[cacheKey] = _CachedRate(fallback);
     return fallback;
+  }
+
+  static Map<String, dynamic>? _matchRow(
+    List<Map<String, dynamic>> rows,
+    String category,
+    String? stateOrRegion,
+  ) {
+    for (final r in rows) {
+      final rowCat = (r['vehicle_category'] as String?) ?? 'Default';
+      final rowState = r['state_or_region'] as String?;
+      if (rowCat == category &&
+          ((stateOrRegion == null && rowState == null) ||
+              (stateOrRegion != null &&
+                  rowState != null &&
+                  rowState.toLowerCase() == stateOrRegion.toLowerCase()))) {
+        return r;
+      }
+    }
+    return null;
+  }
+
+  static Future<Map<String, FareRate>> getCategoryRates(
+    String countryCode, {
+    String? stateOrRegion,
+  }) async {
+    const categories = ['Sedans', 'SUVs', 'Vans'];
+    final results = await Future.wait(
+      categories.map((c) => getRate(countryCode, vehicleCategory: c, stateOrRegion: stateOrRegion)),
+    );
+    return {
+      for (var i = 0; i < categories.length; i++) categories[i]: results[i],
+    };
   }
 
   static double? _cachedMinTipPercentage;

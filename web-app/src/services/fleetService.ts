@@ -125,6 +125,43 @@ export async function getAllFleetCarsWithChauffeurStatus(): Promise<FleetVehicle
   return items;
 }
 
+export interface CategoryFareRate {
+  vehicleCategory: string;
+  baseFare: number;
+  perKmRate: number;
+  perMinuteRate: number;
+  vipAmount: number;
+}
+
+export async function getCategoryFareRates(
+  countryCode = 'US'
+): Promise<Record<string, CategoryFareRate>> {
+  const { data, error } = await supabase
+    .from('fare_rates')
+    .select('vehicle_category, base_fare, per_km_rate, per_minute_rate, vip_amount, state_or_region')
+    .ilike('country_code', countryCode)
+    .is('state_or_region', null);
+
+  if (error || !data) return {};
+
+  const legacy = data.find((r) => !r.vehicle_category || r.vehicle_category === 'Default');
+  const map: Record<string, CategoryFareRate> = {};
+
+  for (const cat of ['Sedans', 'SUVs', 'Vans']) {
+    const row = data.find((r) => r.vehicle_category === cat) || legacy;
+    if (row) {
+      map[cat] = {
+        vehicleCategory: cat,
+        baseFare: Number(row.base_fare) || 0,
+        perKmRate: Number(row.per_km_rate) || 0,
+        perMinuteRate: Number(row.per_minute_rate) || 0,
+        vipAmount: Number(row.vip_amount) || 0,
+      };
+    }
+  }
+  return map;
+}
+
 export async function getMinTipPercentage(): Promise<number> {
   try {
     const { data } = await supabase
