@@ -542,6 +542,23 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.auto_cancel_stale_rides() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.auto_cancel_stale_rides() TO service_role;
 
+CREATE OR REPLACE FUNCTION public.clean_stale_matching_rides()
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_count integer;
+BEGIN
+  v_count := public.auto_cancel_stale_rides();
+  RETURN jsonb_build_object(
+    'success', true,
+    'cancelled_stale_rides', v_count
+  );
+END;
+$$;
+
 REVOKE EXECUTE ON FUNCTION public.clean_stale_matching_rides() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.clean_stale_matching_rides() TO service_role;
 
