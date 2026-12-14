@@ -271,6 +271,53 @@ export default function PricingPage() {
   const [adding, setAdding] = useState(false);
   const [minTipPercent, setMinTipPercent] = useState<string>('10');
   const [savingTip, setSavingTip] = useState(false);
+  const [draftInputs, setDraftInputs] = useState<Record<string, string>>({});
+
+  function getDraftValue(key: string, fallbackNum: number): string {
+    return key in draftInputs ? draftInputs[key] : String(fallbackNum);
+  }
+
+  function setDraftValue(key: string, val: string) {
+    setDraftInputs(prev => ({ ...prev, [key]: val }));
+  }
+
+  function commitCategoryDraft(
+    code: string,
+    category: PricingCategory,
+    field: 'baseFare' | 'perKmRate' | 'perMinuteRate',
+    currentRates: CategoryRateSet
+  ) {
+    const key = `${code}|${category}|${field}`;
+    const raw = draftInputs[key];
+    if (raw === undefined) return;
+    const parsed = Math.max(0, parseFloat(raw) || 0);
+    setDraftInputs(prev => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    const updated = { ...currentRates, [field]: parsed };
+    setLocalCategoryRates(code, category, { [field]: parsed });
+    saveCategoryRates(code, category, updated);
+  }
+
+  function commitStateDraft(
+    code: string,
+    category: PricingCategory,
+    stateName: string
+  ) {
+    const key = `${code}|${category}|state|${stateName}`;
+    const raw = draftInputs[key];
+    if (raw === undefined) return;
+    const parsed = Math.max(0, parseFloat(raw) || 0);
+    setDraftInputs(prev => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    setLocalStateVip(code, category, stateName, parsed);
+    saveStateVip(code, category, stateName, parsed);
+  }
 
   useEffect(() => {
     loadCountries();
@@ -929,9 +976,9 @@ export default function PricingPage() {
                             type="number"
                             step="0.01"
                             min="0"
-                            value={catRates.baseFare}
-                            onChange={e => setLocalCategoryRates(country.code, activeCat, { baseFare: Math.max(0, parseFloat(e.target.value) || 0) })}
-                            onBlur={() => saveCategoryRates(country.code, activeCat, catRates)}
+                            value={getDraftValue(`${country.code}|${activeCat}|baseFare`, catRates.baseFare)}
+                            onChange={e => setDraftValue(`${country.code}|${activeCat}|baseFare`, e.target.value)}
+                            onBlur={() => commitCategoryDraft(country.code, activeCat, 'baseFare', catRates)}
                             className="admin-input"
                             style={{ fontWeight: 700, fontSize: '0.95rem' }}
                           />
@@ -949,9 +996,9 @@ export default function PricingPage() {
                             type="number"
                             step="0.01"
                             min="0"
-                            value={catRates.perKmRate}
-                            onChange={e => setLocalCategoryRates(country.code, activeCat, { perKmRate: Math.max(0, parseFloat(e.target.value) || 0) })}
-                            onBlur={() => saveCategoryRates(country.code, activeCat, catRates)}
+                            value={getDraftValue(`${country.code}|${activeCat}|perKmRate`, catRates.perKmRate)}
+                            onChange={e => setDraftValue(`${country.code}|${activeCat}|perKmRate`, e.target.value)}
+                            onBlur={() => commitCategoryDraft(country.code, activeCat, 'perKmRate', catRates)}
                             className="admin-input"
                             style={{ fontWeight: 700, fontSize: '0.95rem' }}
                           />
@@ -969,9 +1016,9 @@ export default function PricingPage() {
                             type="number"
                             step="0.01"
                             min="0"
-                            value={catRates.perMinuteRate}
-                            onChange={e => setLocalCategoryRates(country.code, activeCat, { perMinuteRate: Math.max(0, parseFloat(e.target.value) || 0) })}
-                            onBlur={() => saveCategoryRates(country.code, activeCat, catRates)}
+                            value={getDraftValue(`${country.code}|${activeCat}|perMinuteRate`, catRates.perMinuteRate)}
+                            onChange={e => setDraftValue(`${country.code}|${activeCat}|perMinuteRate`, e.target.value)}
+                            onBlur={() => commitCategoryDraft(country.code, activeCat, 'perMinuteRate', catRates)}
                             className="admin-input"
                             style={{ fontWeight: 700, fontSize: '0.95rem' }}
                           />
@@ -1031,9 +1078,9 @@ export default function PricingPage() {
                                 type="number"
                                 step="0.01"
                                 min="0"
-                                value={state.vipAmount}
-                                onChange={e => setLocalStateVip(country.code, activeCat, state.name, Math.max(0, parseFloat(e.target.value) || 0))}
-                                onBlur={() => saveStateVip(country.code, activeCat, state.name, state.vipAmount)}
+                                value={getDraftValue(`${country.code}|${activeCat}|state|${state.name}`, state.vipAmount)}
+                                onChange={e => setDraftValue(`${country.code}|${activeCat}|state|${state.name}`, e.target.value)}
+                                onBlur={() => commitStateDraft(country.code, activeCat, state.name)}
                                 className="admin-input"
                                 style={{ padding: '3px 6px', fontSize: '0.8rem', textAlign: 'right' }}
                               />
