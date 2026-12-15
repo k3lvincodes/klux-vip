@@ -100,6 +100,7 @@ class PaymentProvider extends ChangeNotifier {
     String? currency,
     String? paymentMethodId,
     String? paymentMethodType,
+    String? quoteId,
   }) async {
     try {
       _setLoading(true);
@@ -111,6 +112,7 @@ class PaymentProvider extends ChangeNotifier {
         currency: currency,
         paymentMethodId: paymentMethodId,
         paymentMethodType: paymentMethodType,
+        quoteId: quoteId,
       );
       return result;
     } catch (e) {

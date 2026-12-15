@@ -5,6 +5,7 @@ import 'package:kenick_vip/providers/auth_provider.dart';
 import 'package:kenick_vip/providers/booking_provider.dart';
 import 'package:kenick_vip/providers/payment_provider.dart';
 import 'package:kenick_vip/providers/ride_provider.dart';
+import 'package:kenick_vip/repositories/ride_repository.dart';
 import 'package:kenick_vip/services/currency_service.dart';
 import 'package:kenick_vip/theme/app_colors.dart';
 import 'package:kenick_vip/utils/app_animations.dart';
@@ -23,6 +24,7 @@ class _BookingPaymentScreenState extends State<BookingPaymentScreen> {
   double _fareAmount = 0.0;
   double _tipAmount = 0.0;
   String? _countryCode;
+  String? _busQuoteId;
   String? _selectedPaymentMethodId;
   bool _showNewCardForm = false;
   bool _isProcessing = false;
@@ -36,6 +38,7 @@ class _BookingPaymentScreenState extends State<BookingPaymentScreen> {
       _fareAmount = (extras['fareAmount'] as num?)?.toDouble() ?? 0.0;
       _tipAmount = (extras['tipAmount'] as num?)?.toDouble() ?? 0.0;
       _countryCode = extras['countryCode'] as String?;
+      _busQuoteId = extras['busQuoteId'] as String?;
     }
   }
 
@@ -93,6 +96,7 @@ class _BookingPaymentScreenState extends State<BookingPaymentScreen> {
         amount: _totalAmount,
         currency: CurrencyService.getCode(_countryCode),
         paymentMethodId: _selectedPaymentMethodId,
+        quoteId: _busQuoteId,
       );
 
       if (!mounted) return;
@@ -104,6 +108,9 @@ class _BookingPaymentScreenState extends State<BookingPaymentScreen> {
             paymentIntentClientSecret:
                 result['payment_intent_client_secret'] as String,
           );
+          if (_busQuoteId != null) {
+            await RideRepository().acceptBusQuote(_busQuoteId!);
+          }
           if (mounted) {
             _navigateToInvoice(rideId);
           }
@@ -115,6 +122,9 @@ class _BookingPaymentScreenState extends State<BookingPaymentScreen> {
           );
         }
       } else if (result['success'] == true) {
+        if (_busQuoteId != null) {
+          await RideRepository().acceptBusQuote(_busQuoteId!);
+        }
         if (mounted) {
           _navigateToInvoice(rideId);
         }

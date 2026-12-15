@@ -100,6 +100,7 @@ class PaymentRepository {
     String? currency,
     String? paymentMethodId,
     String? paymentMethodType,
+    String? quoteId,
   }) async {
     try {
       final response = await _supabase.functions.invoke(
@@ -113,6 +114,7 @@ class PaymentRepository {
             if (currency != null) 'currency': currency,
             if (paymentMethodId != null) 'payment_method_id': paymentMethodId,
             if (paymentMethodType != null) 'payment_method_type': paymentMethodType,
+            if (quoteId != null) 'quote_id': quoteId,
           },
         },
       );

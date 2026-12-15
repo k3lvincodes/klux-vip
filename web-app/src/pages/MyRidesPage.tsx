@@ -120,18 +120,13 @@ export default function MyRidesPage() {
     }
     setBusyQuoteId(quote.id);
     try {
-      const { data: acceptedRideId, error: acceptErr } = await supabase.rpc('accept_bus_quote', {
-        p_quote_id: quote.id,
-      });
-      if (acceptErr || !acceptedRideId) {
-        throw new Error(acceptErr?.message || 'Unable to accept quote');
-      }
-
+      // 1. Initialize and confirm Stripe card hold BEFORE locking in the quote
       const { data: payData, error: payFnError } = await supabase.functions.invoke('payments', {
         body: {
           action: 'process-ride-payment',
           data: {
-            ride_id: acceptedRideId,
+            ride_id: quote.ride_request_id,
+            quote_id: quote.id,
             user_id: user.id,
             amount: Number(quote.quoted_amount),
             currency: 'usd',
@@ -153,6 +148,14 @@ export default function MyRidesPage() {
 
       if (!holdResult.ok) {
         throw new Error(holdResult.error || 'Card authorization failed');
+      }
+
+      // 2. Card hold succeeded — now lock in the quote and move to rides
+      const { data: acceptedRideId, error: acceptErr } = await supabase.rpc('accept_bus_quote', {
+        p_quote_id: quote.id,
+      });
+      if (acceptErr || !acceptedRideId) {
+        throw new Error(acceptErr?.message || 'Unable to accept quote');
       }
 
       toast.success('Quote accepted and reservation locked in!');

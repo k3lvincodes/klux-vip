@@ -758,20 +758,15 @@ class _RideHistoryScreenState extends State<RideHistoryScreen>
                                         backgroundColor: AppColors.primary,
                                         foregroundColor: Colors.black,
                                       ),
-                                      onPressed: () async {
-                                        try {
-                                          final acceptedRideId = await RideRepository().acceptBusQuote(qId);
-                                          if (!mounted) return;
-                                          context.read<RideProvider>().setCurrentRideId(acceptedRideId);
-                                          if (ctx.mounted) Navigator.of(ctx).pop();
-                                          context.push('/booking-payment', extra: {
-                                            'fareAmount': qAmt,
-                                            'tipAmount': 0.0,
-                                            'countryCode': _countryCode,
-                                          });
-                                        } catch (e) {
-                                          if (mounted) CustomToast.showError(context, 'Failed to accept: $e');
-                                        }
+                                      onPressed: () {
+                                        context.read<RideProvider>().setCurrentRideId(ride['id'].toString());
+                                        if (ctx.mounted) Navigator.of(ctx).pop();
+                                        context.push('/booking-payment', extra: {
+                                          'fareAmount': qAmt,
+                                          'tipAmount': 0.0,
+                                          'countryCode': _countryCode,
+                                          'busQuoteId': qId,
+                                        });
                                       },
                                       child: const Text('Accept & Pay'),
                                     ),

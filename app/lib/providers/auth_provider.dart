@@ -324,6 +324,14 @@ class AuthProvider extends ChangeNotifier {
           data: {'role': role},
         ),
       );
+      final uid = _supabase.auth.currentUser?.id;
+      if (uid != null) {
+        final isChauffeurOrAffiliate = role == 'Chauffeur' || role == 'Affiliate';
+        await _supabase.from('profiles').update({
+          'role': isChauffeurOrAffiliate ? 'chauffeur' : 'client',
+          'is_affiliate': role == 'Affiliate',
+        }).eq('id', uid);
+      }
       _userRole = role;
       return true;
     } on AuthException catch (e) {

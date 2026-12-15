@@ -511,7 +511,8 @@ class _ConfirmReservationScreenState extends State<ConfirmReservationScreen> {
 
   Future<void> _handleBookNow() async {
     if (_isSubmitting) return;
-    if (!_isTipValid) {
+    final isBusBooking = widget.category == 'Buses';
+    if (!isBusBooking && !_isTipValid) {
       CustomToast.showError(
         context,
         'Minimum chauffeur gratuity is ${_minTipPercent.toStringAsFixed(0)}% (${CurrencyService.format(_minTipAmount)})',
@@ -981,11 +982,15 @@ class _ConfirmReservationScreenState extends State<ConfirmReservationScreen> {
                           ),
                         ),
                         Text(
-                          CurrencyService.format(widget.fare),
+                          widget.category == 'Buses'
+                              ? 'Affiliate Quote'
+                              : CurrencyService.format(widget.fare),
                           style: GoogleFonts.poppins(
-                            fontSize: 16.5,
+                            fontSize: widget.category == 'Buses' ? 14 : 16.5,
                             fontWeight: FontWeight.w600,
-                            color: cs.onSurface,
+                            color: widget.category == 'Buses'
+                                ? AppColors.primary
+                                : cs.onSurface,
                           ),
                         ),
                       ],
@@ -993,35 +998,58 @@ class _ConfirmReservationScreenState extends State<ConfirmReservationScreen> {
 
                     const SizedBox(height: 12),
 
-                    // Chauffeur Gratuity (admin-configured minimum %)
-                    _buildGratuitySelector(cs, isDark, subtleBorder),
-
-                    const SizedBox(height: 10),
-
-                    // Total (incl. gratuity)
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Total (incl. gratuity)',
-                          style: GoogleFonts.poppins(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w500,
-                            color: cs.onSurfaceVariant,
+                    if (widget.category == 'Buses') ...[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: AppColors.primary.withValues(alpha: 0.35),
                           ),
                         ),
-                        Text(
-                          CurrencyService.format(_totalWithTip),
+                        child: Text(
+                          'Bus reservations are quoted by our VIP affiliate partners. You will not be charged until you accept a quote.',
                           style: GoogleFonts.poppins(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.primary,
+                            fontSize: 12.5,
+                            color: cs.onSurface,
+                            height: 1.4,
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: 10),
+                    ] else ...[
+                      // Chauffeur Gratuity (admin-configured minimum %)
+                      _buildGratuitySelector(cs, isDark, subtleBorder),
 
-                    const SizedBox(height: 10),
+                      const SizedBox(height: 10),
+
+                      // Total (incl. gratuity)
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Total (incl. gratuity)',
+                            style: GoogleFonts.poppins(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                          Text(
+                            CurrencyService.format(_totalWithTip),
+                            style: GoogleFonts.poppins(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 10),
+                    ],
 
                   // Payment method selector row
                   GestureDetector(

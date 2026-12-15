@@ -100,7 +100,7 @@ Deno.serve(async (req) => {
       }
 
       case 'process-ride-payment': {
-        const { ride_id, user_id, amount, payment_method_id } = data
+        const { ride_id, user_id, amount, payment_method_id, quote_id } = data
 
         if (!ride_id || !user_id || !amount) {
           return jsonResponse({ error: 'Missing required fields' }, 400)
@@ -124,14 +124,16 @@ Deno.serve(async (req) => {
           .eq('id', ride_id)
           .maybeSingle()
 
+        let isPendingBusQuote = false
         if (!ride) {
           const { data: reqRide, error: reqErr } = await supabase
             .from('ride_requests')
-            .select('status, fare_amount, passenger_id')
+            .select('status, fare_amount, passenger_id, vehicle_category')
             .eq('id', ride_id)
             .maybeSingle()
           ride = reqRide
           rideError = reqErr
+          isPendingBusQuote = reqRide?.vehicle_category === 'Buses' && Number(reqRide?.fare_amount ?? 0) === 0
         }
 
         if (rideError || !ride) {
@@ -142,12 +144,25 @@ Deno.serve(async (req) => {
           return jsonResponse({ error: 'Unauthorized' }, 403)
         }
 
-        const authoritativeAmount = ride.fare_amount != null ? Number(ride.fare_amount) : Number(amount)
+        let expectedAmount: number | null = ride.fare_amount != null ? Number(ride.fare_amount) : null
+        if (isPendingBusQuote && quote_id) {
+          const { data: busQuote } = await supabase
+            .from('bus_quotes')
+            .select('quoted_amount, status, ride_request_id')
+            .eq('id', quote_id)
+            .maybeSingle()
+          if (!busQuote || busQuote.ride_request_id !== ride_id || busQuote.status !== 'pending') {
+            return jsonResponse({ error: 'Bus quote not found or no longer pending' }, 400)
+          }
+          expectedAmount = Number(busQuote.quoted_amount)
+        }
+
+        const authoritativeAmount = expectedAmount != null && expectedAmount > 0 ? expectedAmount : Number(amount)
         if (!Number.isFinite(authoritativeAmount) || authoritativeAmount <= 0) {
           return jsonResponse({ error: 'Invalid ride fare amount' }, 400)
         }
 
-        if (ride.fare_amount != null && Math.round(amount * 100) !== Math.round(authoritativeAmount * 100)) {
+        if (expectedAmount != null && expectedAmount > 0 && Math.round(amount * 100) !== Math.round(authoritativeAmount * 100)) {
           return jsonResponse({ error: 'Amount mismatch' }, 400)
         }
 
