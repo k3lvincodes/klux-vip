@@ -27,8 +27,7 @@ Never commit these or expose them in client apps:
 - `STRIPE_SECRET_KEY`
 - `STRIPE_WEBHOOK_SECRET`
 - `DIDIT_API_KEY`
-- `DIDIT_CLIENT_ID` *(if using Didit OAuth fallback)*
-- `DIDIT_CLIENT_SECRET` *(if using Didit OAuth fallback)*
+- `DIDIT_WEBHOOK_SECRET`
 - `RESEND_API_KEY`
 - `RESEND_FROM_EMAIL`
 - `PLIVO_AUTH_ID`
