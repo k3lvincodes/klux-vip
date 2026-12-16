@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -83,6 +83,8 @@ export default function DriverHomePage() {
       return [];
     }
   });
+  const declinedIdsRef = useRef<string[]>(declinedIds);
+  declinedIdsRef.current = declinedIds;
 
   const isAffiliate =
     Boolean(profile?.is_affiliate) ||
@@ -97,7 +99,7 @@ export default function DriverHomePage() {
     if (!user) return;
     setLoading(true);
     try {
-      const [ddRes, reqRes, activeRes, compRes, txRes] = await Promise.all([
+      const [ddRes, reqRes, activeRes, compRes] = await Promise.all([
         supabase
           .from('driver_details')
           .select('status, is_online, rating')
@@ -122,39 +124,29 @@ export default function DriverHomePage() {
           .eq('status', 'completed')
           .order('created_at', { ascending: false })
           .limit(30),
-        supabase
-          .from('transactions')
-          .select('amount')
-          .eq('user_id', user.id)
-          .eq('type', 'ride_payment')
-          .eq('status', 'completed'),
       ]);
 
       if (ddRes.data) {
         setDriverDetails(ddRes.data as DriverDetails);
       }
-      setRequests(((reqRes.data as RequestRow[]) || []).filter((r) => !declinedIds.includes(r.id)));
+      setRequests(((reqRes.data as RequestRow[]) || []).filter((r) => !declinedIdsRef.current.includes(r.id)));
       const activeList = (activeRes.data as RideRow[]) || [];
       setActiveRides(activeList);
       const compList = (compRes.data as RideRow[]) || [];
       setCompletedRides(compList);
 
-      const txSum = ((txRes.data as { amount: number }[]) || []).reduce(
-        (sum, row) => sum + Number(row.amount || 0),
-        0
-      );
       const rideSum = compList.reduce((sum, r) => {
         const gross = Number(r.fare_amount || 0);
         const fee = r.is_bus_quote ? Number(r.platform_fee_amount || gross * 0.3) : 0;
         return sum + (gross - fee);
       }, 0);
-      setTotalEarnings(txSum > 0 ? txSum : rideSum);
+      setTotalEarnings(rideSum);
     } catch {
       toast.error('Failed to load chauffeur dashboard');
     } finally {
       setLoading(false);
     }
-  }, [user, declinedIds, toast]);
+  }, [user, toast]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -298,13 +290,13 @@ export default function DriverHomePage() {
       if (error) throw error;
 
       if (nextStatus === 'completed') {
-        const { error: capErr } = await supabase.functions.invoke('payments', {
+        const { data: capData, error: capErr } = await supabase.functions.invoke('payments', {
           body: {
             action: 'capture-ride-payment',
             data: { ride_id: ride.id },
           },
         });
-        if (capErr) {
+        if (capErr || capData?.error) {
           toast.warning('Trip marked completed, but payment capture needs attention.');
         } else {
           toast.success('Trip completed & payment captured!');
