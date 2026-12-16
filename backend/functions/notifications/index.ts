@@ -129,24 +129,27 @@ async function sendFCM(message: FCMMessage): Promise<boolean> {
 }
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', {
-      headers: {
-        'Access-Control-Allow-Origin': resolveAllowedOrigin(req),
-        'Access-Control-Allow-Methods': 'POST',
-        'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-      },
+  const origin = resolveAllowedOrigin(req)
+  const cors = {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'POST',
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  }
+  const jsonResponse = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json', ...cors },
     })
+
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: cors })
   }
 
   try {
     const authHeader = req.headers.get('authorization')
     const token = authHeader?.replace(/^Bearer\s+/i, '').trim()
     if (!token) {
-      return new Response(
-        JSON.stringify({ error: 'Authentication required' }),
-        { status: 401, headers: { 'Content-Type': 'application/json' } }
-      )
+      return jsonResponse({ error: 'Authentication required' }, 401)
     }
 
     const isServiceRole = token === supabaseServiceKey
@@ -154,10 +157,7 @@ Deno.serve(async (req) => {
     if (!isServiceRole) {
       const { data: authData, error: authErr } = await supabase.auth.getUser(token)
       if (authErr || !authData?.user) {
-        return new Response(
-          JSON.stringify({ error: 'Unauthorized' }),
-          { status: 401, headers: { 'Content-Type': 'application/json' } }
-        )
+        return jsonResponse({ error: 'Unauthorized' }, 401)
       }
       callerId = authData.user.id
     }
@@ -165,10 +165,7 @@ Deno.serve(async (req) => {
     const { user_id, type, title, body, data } = await req.json()
 
     if (!user_id || !type || !title) {
-      return new Response(
-        JSON.stringify({ error: 'Missing required fields: user_id, type, title' }),
-        { status: 400, headers: { 'Content-Type': 'application/json' } }
-      )
+      return jsonResponse({ error: 'Missing required fields: user_id, type, title' }, 400)
     }
 
     if (!isServiceRole && callerId !== user_id) {
@@ -178,10 +175,7 @@ Deno.serve(async (req) => {
         .eq('id', callerId)
         .maybeSingle()
       if (callerProfile?.is_super_admin !== true) {
-        return new Response(
-          JSON.stringify({ error: 'Forbidden' }),
-          { status: 403, headers: { 'Content-Type': 'application/json' } }
-        )
+        return jsonResponse({ error: 'Forbidden' }, 403)
       }
     }
 
@@ -204,13 +198,10 @@ Deno.serve(async (req) => {
         delivery_status: 'pending',
       })
 
-      return new Response(
-        JSON.stringify({ success: true, delivered: false, reason: 'No FCM token' }),
-        { headers: { 'Content-Type': 'application/json' } }
-      )
+      return jsonResponse({ success: true, delivered: false, reason: 'No FCM token' })
     }
 
-    const { data: notificationRecord, error: insertError } = await supabase
+    const { data: notificationRecord } = await supabase
       .from('notifications')
       .insert({
         user_id, type, title, body, data,
@@ -233,14 +224,11 @@ Deno.serve(async (req) => {
         .eq('id', notificationRecord.id)
     }
 
-    return new Response(
-      JSON.stringify({ success: true, delivered: fcmSent }),
-      { headers: { 'Content-Type': 'application/json' } }
-    )
+    return jsonResponse({ success: true, delivered: fcmSent })
   } catch (error) {
-    return new Response(
-      JSON.stringify({ error: 'Notification failed', details: error instanceof Error ? error.message : String(error) }),
-      { status: 500, headers: { 'Content-Type': 'application/json' } }
+    return jsonResponse(
+      { error: 'Notification failed', details: error instanceof Error ? error.message : String(error) },
+      500
     )
   }
 })

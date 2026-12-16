@@ -321,7 +321,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       final email =
                           context.read<AuthProvider>().currentUser?.email;
                       if (email != null) {
-                        context.push('/otp?email=$email&isPasswordReset=true');
+                        context.push('/otp?email=${Uri.encodeComponent(email)}&isPasswordReset=true');
                         context
                             .read<AuthProvider>()
                             .sendPasswordResetOtp(email);

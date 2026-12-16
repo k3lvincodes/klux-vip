@@ -69,7 +69,7 @@ class DocumentRepository {
 
   Future<bool> checkDocumentsApproved(String driverId) async {
     try {
-      final result = await _supabase.rpc('driver_documents_approved', params: {'p_driver_id': driverId});
+      final result = await _supabase.rpc('driver_documents_approved', params: {'driver_uuid': driverId});
       return result == true;
     } catch (e) {
       throw Exception('Failed to check document status: $e');

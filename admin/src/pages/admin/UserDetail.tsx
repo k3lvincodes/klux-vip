@@ -8,7 +8,7 @@ interface UserProfile {
   email: string;
   first_name: string | null;
   last_name: string | null;
-  phone: string | null;
+  phone_number: string | null;
   role: string;
   created_at: string;
   avatar_url: string | null;
@@ -175,7 +175,7 @@ export default function UserDetail() {
             <Phone size={16} style={{ color: '#a1a1aa' }} />
             <div>
               <p style={{ fontSize: '11px', color: '#71717a', margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Phone</p>
-              <p style={{ fontSize: '14px', margin: '2px 0 0', color: '#e4e4e7' }}>{user.phone || 'Not provided'}</p>
+              <p style={{ fontSize: '14px', margin: '2px 0 0', color: '#e4e4e7' }}>{user.phone_number || 'Not provided'}</p>
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '12px', background: 'rgba(255,255,255,0.03)', borderRadius: '10px' }}>

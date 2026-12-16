@@ -285,12 +285,12 @@ class LocationSearchService {
 
   static Future<String?> detectCountryCodeByIP() async {
     try {
-      final url = Uri.parse('http://ip-api.com/json');
+      final url = Uri.parse('https://ipapi.co/json/');
       final response = await http.get(url).timeout(const Duration(seconds: 3));
       if (response.statusCode != 200) return null;
       final data = jsonDecode(response.body) as Map?;
-      if (data == null || data['status'] != 'success') return null;
-      return data['countryCode'] as String?;
+      if (data == null || data['error'] == true) return null;
+      return (data['country_code'] ?? data['countryCode']) as String?;
     } catch (_) {
       return null;
     }

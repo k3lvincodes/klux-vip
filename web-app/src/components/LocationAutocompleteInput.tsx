@@ -101,12 +101,12 @@ export default function LocationAutocompleteInput({
     const pickSeq = ++reqSeqRef.current;
     setIsOpen(false);
     setHighlightedIdx(-1);
-    onChangeText(item.placeName);
     setIsSearching(true);
     try {
       const resolved = await resolveLocationCoordinates(item);
       if (pickSeq !== reqSeqRef.current) return;
       if (resolved) {
+        onChangeText(resolved.placeName || item.placeName);
         onSelectLocation(resolved);
       }
     } finally {

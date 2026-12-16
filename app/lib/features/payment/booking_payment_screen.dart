@@ -90,12 +90,27 @@ class _BookingPaymentScreenState extends State<BookingPaymentScreen> {
     setState(() => _isProcessing = true);
 
     try {
+      String? pmIdToUse = _selectedPaymentMethodId;
+      if (_showNewCardForm) {
+        if (!_cardController.details.complete) {
+          setState(() => _isProcessing = false);
+          CustomToast.showError(context, 'Please enter complete card details');
+          return;
+        }
+        final pm = await Stripe.instance.createPaymentMethod(
+          params: const PaymentMethodParams.card(
+            paymentMethodData: PaymentMethodData(),
+          ),
+        );
+        pmIdToUse = pm.id;
+      }
+
       final result = await payProv.processRidePayment(
         userId: auth.currentUser!.id,
         rideId: rideId,
         amount: _totalAmount,
         currency: CurrencyService.getCode(_countryCode),
-        paymentMethodId: _selectedPaymentMethodId,
+        paymentMethodId: pmIdToUse,
         quoteId: _busQuoteId,
       );
 
@@ -333,12 +348,6 @@ class _BookingPaymentScreenState extends State<BookingPaymentScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildFareRow(
-            label: 'Base fare',
-            value: _fareAmount,
-            isDark: isDark,
-          ),
-          const SizedBox(height: 10),
-          _buildFareRow(
             label: 'Trip fare',
             value: _fareAmount,
             isDark: isDark,
@@ -455,11 +464,12 @@ class _BookingPaymentScreenState extends State<BookingPaymentScreen> {
 
         return Column(
           children: payProv.paymentMethods.map((method) {
-            final isSelected = _selectedPaymentMethodId == method.id;
+            final pmId = method.stripePmId ?? method.id;
+            final isSelected = _selectedPaymentMethodId == pmId;
             return Padding(
               padding: const EdgeInsets.only(bottom: 8.0),
               child: _buildSavedCardTile(
-                methodId: method.id,
+                methodId: pmId,
                 last4: method.last4 ?? '****',
                 isSelected: isSelected,
                 isDark: isDark,

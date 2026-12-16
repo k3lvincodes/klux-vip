@@ -155,6 +155,14 @@ export default function MyRidesPage() {
         p_quote_id: quote.id,
       });
       if (acceptErr || !acceptedRideId) {
+        await supabase.functions
+          .invoke('payments', {
+            body: {
+              action: 'cancel-ride-payment',
+              data: { ride_id: quote.ride_request_id },
+            },
+          })
+          .catch(() => {});
         throw new Error(acceptErr?.message || 'Unable to accept quote');
       }
 
@@ -296,9 +304,11 @@ export default function MyRidesPage() {
                               <button
                                 type="button"
                                 disabled={busyQuoteId === q.id}
-                                onClick={() =>
-                                  setActiveAcceptQuoteId((prev) => (prev === q.id ? null : q.id))
-                                }
+                                onClick={() => {
+                                  setCardComplete(false);
+                                  setCardError(undefined);
+                                  setActiveAcceptQuoteId((prev) => (prev === q.id ? null : q.id));
+                                }}
                                 style={{
                                   padding: '6px 14px',
                                   borderRadius: 999,

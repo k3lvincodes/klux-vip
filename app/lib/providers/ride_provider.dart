@@ -40,6 +40,11 @@ class RideProvider extends ChangeNotifier {
   List<LatLng>? get routeToPickup => _routeToPickup;
   List<LatLng>? get routeToDropoff => _routeToDropoff;
 
+  void setCurrentRideId(String? rideId) {
+    _currentRideId = rideId;
+    notifyListeners();
+  }
+
   void setPickupDropoff(LocationSearchResult? pickup, LocationSearchResult? dropoff) {
     _pickupLocation = pickup;
     _dropoffLocation = dropoff;
@@ -122,7 +127,11 @@ class RideProvider extends ChangeNotifier {
       _setLoading(true);
       _setError(null);
 
-      await _rideRepository.acceptRide(rideId, driverId);
+      final accepted = await _rideRepository.acceptRide(rideId, driverId);
+      if (!accepted) {
+        _setError('Ride is no longer available or chauffeur is not approved.');
+        return false;
+      }
 
       _currentRideId = rideId;
       _listenToCurrentRide();

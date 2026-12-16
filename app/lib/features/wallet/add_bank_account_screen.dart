@@ -6,6 +6,7 @@ import 'package:kenick_vip/providers/payment_provider.dart';
 import 'package:kenick_vip/utils/custom_toast.dart';
 import 'package:kenick_vip/widgets/buttons/custom_button.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AddBankAccountScreen extends StatefulWidget {
   const AddBankAccountScreen({super.key});
@@ -139,14 +140,20 @@ class _AddBankAccountScreenState extends State<AddBankAccountScreen> {
                                   )
                                 : _accountNumberController.text;
 
-                            final success = await payProv.addPaymentMethod(
-                              userId: auth.currentUser!.id,
-                              paymentMethodId: 'bank_${_bankNameController.text.toLowerCase()}_$last4',
-                              customerId: auth.currentUser!.id,
-                            );
-
-                            if (success && context.mounted) {
-                              _showSetPinDialog();
+                            try {
+                              await Supabase.instance.client.from('payment_methods').insert({
+                                'user_id': auth.currentUser!.id,
+                                'provider_token': 'bank_${_bankNameController.text.trim().toLowerCase()}_$last4',
+                                'type': 'bank_account',
+                                'last4': last4,
+                              });
+                              if (context.mounted) {
+                                _showSetPinDialog();
+                              }
+                            } catch (e) {
+                              if (context.mounted) {
+                                CustomToast.showError(context, 'Failed to save bank account');
+                              }
                             }
                           },
                     variant: ButtonVariant.primary,
@@ -217,6 +224,7 @@ class _SetPinSheetState extends State<_SetPinSheet> {
           ),
           const SizedBox(height: 12),
           Row(
+            key: ValueKey(_isConfirming),
             mainAxisAlignment: MainAxisAlignment.center,
             children: List.generate(4, (index) {
               return SizedBox(
@@ -258,7 +266,7 @@ class _SetPinSheetState extends State<_SetPinSheet> {
               );
             }),
           ),
-          if (!_isConfirming) ...[
+          if (_isConfirming) ...[
             const SizedBox(height: 16),
             Text(
               'Pins do not match',

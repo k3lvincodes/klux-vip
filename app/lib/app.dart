@@ -53,10 +53,13 @@ class _KenickVipAppState extends State<KenickVipApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
       _backgroundedAt = DateTime.now();
-      if (_faceIdEnabled) {
-        setState(() => _isLocked = true);
-      }
+      _loadBiometricPrefs().then((_) {
+        if (mounted && _faceIdEnabled) {
+          setState(() => _isLocked = true);
+        }
+      });
     } else if (state == AppLifecycleState.resumed) {
+      _loadBiometricPrefs();
       if (_isLocked && _faceIdEnabled && _backgroundedAt != null) {
         final elapsed = DateTime.now().difference(_backgroundedAt!);
         if (elapsed < _shortLockThreshold) {

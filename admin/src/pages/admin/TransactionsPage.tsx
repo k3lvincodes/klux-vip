@@ -133,7 +133,7 @@ export default function TransactionsPage() {
 
     transactions.forEach((t) => {
       if (t.status === 'completed') {
-        if (t.type === 'ride_payment' || t.amount > 0) grossPayments += t.amount;
+        if (t.type === 'ride_payment' || (t.type !== 'withdrawal' && t.amount > 0)) grossPayments += t.amount;
         if (t.type === 'withdrawal') totalPayouts += Math.abs(t.amount);
       }
       if (t.status === 'pending') pendingCount++;
@@ -363,7 +363,7 @@ export default function TransactionsPage() {
                 </tr>
               ) : (
                 filtered.map((t) => {
-                  const isPositive = t.type === 'ride_payment' || t.amount > 0;
+                  const isPositive = t.type === 'ride_payment' || (t.type !== 'withdrawal' && t.amount > 0);
                   return (
                     <tr key={t.id} style={{ cursor: 'pointer' }} onClick={() => setSelectedTx(t)}>
                       <td data-label="Entry ID">
@@ -470,10 +470,10 @@ export default function TransactionsPage() {
                 fontWeight: 700, 
                 fontVariantNumeric: 'tabular-nums', 
                 marginTop: 4,
-                color: selectedTx.type === 'ride_payment' || selectedTx.amount > 0 ? '#10B981' : '#FFFFFF',
+                color: selectedTx.type === 'ride_payment' || (selectedTx.type !== 'withdrawal' && selectedTx.amount > 0) ? '#10B981' : '#FFFFFF',
                 fontFamily: 'Poppins, sans-serif'
               }}>
-                {selectedTx.type === 'ride_payment' || selectedTx.amount > 0 ? '+' : '-'}${Math.abs(selectedTx.amount).toFixed(2)}
+                {selectedTx.type === 'ride_payment' || (selectedTx.type !== 'withdrawal' && selectedTx.amount > 0) ? '+' : '-'}${Math.abs(selectedTx.amount).toFixed(2)}
               </div>
               <div style={{ fontSize: '0.78rem', color: '#A1A1AA', marginTop: 4 }}>
                 {typeLabel(selectedTx.type)} · Currency USD

@@ -209,7 +209,7 @@ Deno.serve(async (req) => {
       .eq('profile_id', userId)
 
     if (profileError) {
-    } else {
+      console.error('didit-webhook profile update error:', profileError)
     }
 
     const { error: docError, data: updatedDocs } = await supabase
@@ -223,8 +223,9 @@ Deno.serve(async (req) => {
       .select()
 
     if (docError) {
-    } else {
+      console.error('didit-webhook document update error:', docError)
     }
+    const documentsUpdated = !docError && Array.isArray(updatedDocs) && updatedDocs.length > 0
 
     const { data: authUser, error: authError } = await supabase.auth.admin.getUserById(userId)
 
@@ -232,7 +233,7 @@ Deno.serve(async (req) => {
       return new Response(
         JSON.stringify({
           success: true,
-          documents_updated: !docError,
+          documents_updated: documentsUpdated,
           email_sent: false,
           reason: 'Could not find user email',
         }),
@@ -246,7 +247,7 @@ Deno.serve(async (req) => {
     return new Response(
       JSON.stringify({
         success: true,
-        documents_updated: !docError,
+        documents_updated: documentsUpdated,
         email_sent: emailSent,
       }),
       { headers: { 'Content-Type': 'application/json' } },

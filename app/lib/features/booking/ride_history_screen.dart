@@ -12,7 +12,7 @@ import 'package:kenick_vip/repositories/ride_repository.dart';
 import 'package:kenick_vip/services/currency_service.dart';
 import 'package:kenick_vip/services/location_search_service.dart';
 import 'package:kenick_vip/theme/app_colors.dart';
-import 'package:kenick_vip/widgets/feedback/custom_toast.dart';
+import 'package:kenick_vip/utils/custom_toast.dart';
 import 'package:kenick_vip/widgets/feedback/shimmer_loading.dart';
 import 'package:kenick_vip/widgets/navigation/kenick_bottom_nav_bar.dart';
 import 'package:latlong2/latlong.dart';
@@ -714,7 +714,7 @@ class _RideHistoryScreenState extends State<RideHistoryScreen>
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Quoted Amount: ${CurrencyService.format(qAmt, _countryCode)}',
+                                'Quoted Amount: ${CurrencyService.format(qAmt, countryCode: _countryCode)}',
                                 style: GoogleFonts.poppins(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w600,
@@ -742,7 +742,7 @@ class _RideHistoryScreenState extends State<RideHistoryScreen>
                                                   ? 'Reservation cancelled after 3 declined quotes.'
                                                   : 'Quote declined.',
                                             );
-                                            _loadRides();
+                                            _fetchRides();
                                           }
                                         } catch (e) {
                                           if (mounted) CustomToast.showError(context, 'Failed to decline: $e');

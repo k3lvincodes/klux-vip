@@ -191,9 +191,9 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/ride-review',
       builder: (context, state) {
-        final rideId = state.uri.queryParameters['rideId']!;
-        final revieweeId = state.uri.queryParameters['revieweeId']!;
-        final revieweeName = state.uri.queryParameters['revieweeName']!;
+        final rideId = state.uri.queryParameters['rideId'] ?? '';
+        final revieweeId = state.uri.queryParameters['revieweeId'] ?? '';
+        final revieweeName = state.uri.queryParameters['revieweeName'] ?? 'User';
         return RideReviewScreen(
           rideId: rideId,
           revieweeId: revieweeId,

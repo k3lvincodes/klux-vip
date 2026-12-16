@@ -158,7 +158,7 @@ class BookingDraftService {
     try {
       final rows = await _supabase
           .from('rides')
-          .select('dropoff_address, dropoff_latitude, dropoff_longitude, status, created_at')
+          .select('dropoff_address, status, created_at')
           .eq('passenger_id', user.id)
           .eq('status', 'completed')
           .order('created_at', ascending: false)
@@ -191,17 +191,14 @@ class BookingDraftService {
         }
       }
 
-      final chosen = rowMap[topAddress ?? counts.keys.first]!;
       final fullAddr = topAddress ?? counts.keys.first;
       final placeName = fullAddr.split(',').first.trim();
-      final lat = (chosen['dropoff_latitude'] as num?)?.toDouble() ?? 0.0;
-      final lng = (chosen['dropoff_longitude'] as num?)?.toDouble() ?? 0.0;
 
       return RecentDestination(
         placeName: placeName,
         fullAddress: fullAddr,
-        latitude: lat,
-        longitude: lng,
+        latitude: 0.0,
+        longitude: 0.0,
         rideCount: highest,
       );
     } catch (_) {

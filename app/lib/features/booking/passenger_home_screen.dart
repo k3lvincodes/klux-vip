@@ -264,7 +264,7 @@ class _PassengerHomeScreenState extends State<PassengerHomeScreen>
   Future<void> _handleInstantDispatch(FleetVehicleItem selectedVehicle) async {
     final user = Supabase.instance.client.auth.currentUser;
     if (user == null) {
-      context.push('/login');
+      context.push('/sign-in');
       return;
     }
 

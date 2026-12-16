@@ -100,12 +100,13 @@ class RideRepository {
     return res.toString();
   }
 
-  Future<void> acceptRide(String rideId, String driverId) async {
+  Future<bool> acceptRide(String rideId, String driverId) async {
     try {
-      await _supabase.rpc(
+      final res = await _supabase.rpc(
         'accept_ride',
         params: {'ride_uuid': rideId, 'driver_uuid': driverId},
       );
+      return res == true;
     } catch (e) {
       throw Exception('Failed to accept ride: $e');
     }
@@ -232,7 +233,7 @@ class RideRepository {
           .from('rides')
           .select()
           .eq('passenger_id', passengerId)
-          .inFilter('status', ['accepted', 'arrived', 'in_progress'])
+          .inFilter('status', ['accepted', 'arriving', 'in_progress'])
           .gte('created_at', oneDayAgo)
           .order('created_at', ascending: false)
           .limit(1);

@@ -39,10 +39,12 @@ interface EmailData {
   scheduled_time?: string
   driver_name?: string
   eta?: string
+  user_name?: string
+  reason?: string
 }
 
 interface EmailRequest {
-  type: 'booking_confirmation' | 'payment_receipt' | 'admin_new_booking' | 'admin_payment' | 'driver_assigned'
+  type: 'booking_confirmation' | 'payment_receipt' | 'admin_new_booking' | 'admin_payment' | 'driver_assigned' | 'verification_approved' | 'verification_declined'
   to: string
   data: EmailData
 }
@@ -77,7 +79,7 @@ const baseStyles = `
 function wrapHtml(title: string, bodyHtml: string): string {
   return `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${title}</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${title}</title><style>${baseStyles}</style></head>
 <body>
 <div class="container">
   <div class="header">
@@ -300,6 +302,41 @@ function buildEmailHtml(type: EmailRequest['type'], data: EmailData): { subject:
         `),
       }
 
+    case 'verification_approved':
+      return {
+        subject: 'Your Kenick VIP Chauffeur Verification is Approved',
+        html: wrapHtml('Verification Approved', `
+          <h1 class="title">Verification Approved</h1>
+          <p class="subtitle">Congratulations ${data.user_name || 'Chauffeur'}, your identity and documents have been verified.</p>
+          <div style="text-align:center;margin:24px 0">
+            <span class="badge badge-green">APPROVED</span>
+          </div>
+          <div class="detail-card">
+            <p style="margin:0;color:#e0e0e0;font-size:14px;line-height:1.6">
+              You are now eligible to go online and receive Kenick VIP trip requests.
+            </p>
+          </div>
+        `),
+      }
+
+    case 'verification_declined':
+      return {
+        subject: 'Action Required: Kenick VIP Verification Update',
+        html: wrapHtml('Verification Update', `
+          <h1 class="title">Verification Not Approved</h1>
+          <p class="subtitle">Hello ${data.user_name || 'Chauffeur'}, we could not approve your verification at this time.</p>
+          <div style="text-align:center;margin:24px 0">
+            <span class="badge badge-gold">ACTION REQUIRED</span>
+          </div>
+          <div class="detail-card">
+            <div class="detail-row">
+              <span class="detail-label">Reason</span>
+              <span class="detail-value">${data.reason || 'Please re-submit clear, valid documents in the app.'}</span>
+            </div>
+          </div>
+        `),
+      }
+
     default:
       throw new Error(`Unknown email type: ${type}`)
   }
@@ -337,14 +374,20 @@ async function sendResendEmail(to: string, subject: string, html: string): Promi
 }
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', {
-      headers: {
-        'Access-Control-Allow-Origin': resolveAllowedOrigin(req),
-        'Access-Control-Allow-Methods': 'POST',
-        'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-      },
+  const origin = resolveAllowedOrigin(req)
+  const cors = {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'POST',
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  }
+  const jsonResponse = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json', ...cors },
     })
+
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: cors })
   }
 
   try {
@@ -353,43 +396,31 @@ Deno.serve(async (req) => {
     const supabaseUrl = Deno.env.get('SUPABASE_URL')
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
     if (!token || !supabaseUrl || !supabaseServiceKey) {
-      return new Response(
-        JSON.stringify({ error: 'Authentication required' }),
-        { status: 401, headers: { 'Content-Type': 'application/json' } }
-      )
+      return jsonResponse({ error: 'Authentication required' }, 401)
     }
     if (token !== supabaseServiceKey) {
       const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2')
       const sb = createClient(supabaseUrl, supabaseServiceKey)
       const { data: authData, error: authErr } = await sb.auth.getUser(token)
       if (authErr || !authData?.user) {
-        return new Response(
-          JSON.stringify({ error: 'Unauthorized' }),
-          { status: 401, headers: { 'Content-Type': 'application/json' } }
-        )
+        return jsonResponse({ error: 'Unauthorized' }, 401)
       }
     }
 
     const { type, to, data } = await req.json() as EmailRequest
 
     if (!type || !to) {
-      return new Response(
-        JSON.stringify({ error: 'Missing required fields: type, to' }),
-        { status: 400, headers: { 'Content-Type': 'application/json' } }
-      )
+      return jsonResponse({ error: 'Missing required fields: type, to' }, 400)
     }
 
     const { subject, html } = buildEmailHtml(type, data)
     const sent = await sendResendEmail(to, subject, html)
 
-    return new Response(
-      JSON.stringify({ success: true, sent, type, to }),
-      { headers: { 'Content-Type': 'application/json' } }
-    )
+    return jsonResponse({ success: true, sent, type, to })
   } catch (error) {
-    return new Response(
-      JSON.stringify({ error: 'Email notification failed', details: error instanceof Error ? error.message : String(error) }),
-      { status: 500, headers: { 'Content-Type': 'application/json' } }
+    return jsonResponse(
+      { error: 'Email notification failed', details: error instanceof Error ? error.message : String(error) },
+      500
     )
   }
 })

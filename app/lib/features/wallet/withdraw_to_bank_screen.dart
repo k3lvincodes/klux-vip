@@ -30,21 +30,21 @@ class _WithdrawToBankScreenState extends State<WithdrawToBankScreen> {
     try {
       final response = await Supabase.instance.client
           .from('payment_methods')
-          .select('payment_method_id')
+          .select('provider_token, stripe_pm_id, last4')
           .eq('user_id', user.id)
-          .eq('type', 'bank_transfer')
-          .order('created_at', ascending: false)
+          .eq('type', 'bank_account')
+          .order('is_default', ascending: false)
           .limit(1)
           .maybeSingle();
 
       if (response != null && mounted) {
-        final pmId = response['payment_method_id'] as String? ?? '';
-        // Parse bank info from payment_method_id format: bank_<name>_<last4>
+        final pmId = (response['provider_token'] ?? response['stripe_pm_id'] ?? '') as String;
+        final last4 = response['last4'] as String? ?? '';
         final parts = pmId.split('_');
         if (parts.length >= 3) {
           setState(() {
             _bankName = parts[1].toUpperCase();
-            _accountNumber = '••••${parts.last}';
+            _accountNumber = '••••${last4.isNotEmpty ? last4 : parts.last}';
             _accountName = user.email?.split('@').first.toUpperCase() ?? 'ACCOUNT HOLDER';
           });
           return;
@@ -301,15 +301,17 @@ class _VerifyPinSheetState extends State<_VerifyPinSheet> {
               return SizedBox(
                 width: 48,
                 height: 48,
-                child: KeyboardListener(
-                  focusNode: FocusNode(),
-                  onKeyEvent: (event) {
+                child: Focus(
+                  skipTraversal: true,
+                  onKeyEvent: (node, event) {
                     if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.backspace) {
                       if (_pin[index].isEmpty && index > 0) {
                         setState(() => _pin[index - 1] = '');
                         _focusNodes[index - 1].requestFocus();
+                        return KeyEventResult.handled;
                       }
                     }
+                    return KeyEventResult.ignored;
                   },
                   child: TextField(
                     focusNode: _focusNodes[index],

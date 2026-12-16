@@ -186,7 +186,7 @@ const COUNTRY_CURRENCY: Record<string, { symbol: string; code: string }> = {
   NO: { symbol: 'kr', code: 'NOK' },
   DK: { symbol: 'kr', code: 'DKK' },
   CH: { symbol: 'CHF', code: 'CHF' },
-  UAH: { symbol: '₴', code: 'UAH' },
+  UA: { symbol: '₴', code: 'UAH' },
   KZ: { symbol: '₸', code: 'KZT' },
 };
 

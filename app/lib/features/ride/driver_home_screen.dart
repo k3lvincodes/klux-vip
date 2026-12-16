@@ -146,9 +146,20 @@ class _DriverHomeScreenState extends State<DriverHomeScreen>
     }
   }
 
-  void _toggleOnlineStatus() {
-    setState(() => _isOnline = !_isOnline);
-    final statusMsg = _isOnline
+  Future<void> _toggleOnlineStatus() async {
+    final nextOnline = !_isOnline;
+    setState(() => _isOnline = nextOnline);
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user != null) {
+      try {
+        await Supabase.instance.client
+            .from('driver_details')
+            .update({'is_online': nextOnline})
+            .eq('profile_id', user.id);
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    final statusMsg = nextOnline
         ? (_isAffiliate ? 'Fleet activated for dispatches' : 'You are now online and ready for VIP rides')
         : (_isAffiliate ? 'Fleet status set to standby' : 'You are now offline');
     CustomToast.showSuccess(context, statusMsg);

@@ -157,6 +157,29 @@ export default function BookingAppPage() {
         if (d.rideDate) setRideDate(d.rideDate);
         if (d.rideTime) setRideTime(d.rideTime);
         if (d.rideType) setRideType(d.rideType);
+        if (typeof d.byTheHourDuration === 'number') setByTheHourDuration(d.byTheHourDuration);
+        if (d.returnDate) setReturnDate(d.returnDate);
+        if (d.returnTime) setReturnTime(d.returnTime);
+        if (d.selectedEventType) setSelectedEventType(d.selectedEventType);
+        if (d.customEvent) setCustomEvent(d.customEvent);
+        if (d.airportType) setAirportType(d.airportType);
+        if (d.airportCode) setAirportCode(d.airportCode);
+        if (typeof d.pickupByFlightArrival === 'boolean') setPickupByFlightArrival(d.pickupByFlightArrival);
+        if (d.flightNumber) setFlightNumber(d.flightNumber);
+        if (typeof d.arrivalBuffer === 'number') setArrivalBuffer(d.arrivalBuffer);
+        if (d.selectedTierName) {
+          const matchedTier = EXPERIENCE_CATEGORIES.find((t) => t.name === d.selectedTierName);
+          if (matchedTier) setSelectedTier(matchedTier);
+        }
+        if (d.selectedCar) setSelectedCar(d.selectedCar);
+        if (typeof d.selectedTipPercent === 'number') setSelectedTipPercent(d.selectedTipPercent);
+        if (typeof d.isCustomTip === 'boolean') setIsCustomTip(d.isCustomTip);
+        if (d.customTipText) setCustomTipText(d.customTipText);
+        if (d.pickupNotes) setPickupNotes(d.pickupNotes);
+        if (d.referenceCode) setReferenceCode(d.referenceCode);
+        if (d.promoCode) setPromoCode(d.promoCode);
+        if (d.guestName) setGuestName(d.guestName);
+        if (d.guestPhone) setGuestPhone(d.guestPhone);
         if (d.step && d.step !== 'success') setStep(d.step);
         sessionStorage.removeItem('kenick_booking_draft');
       }
@@ -172,7 +195,7 @@ export default function BookingAppPage() {
   }, []);
 
   useEffect(() => {
-    if (step === 'experience' && fleetCars.length === 0) {
+    if ((step === 'experience' || step === 'category-cars' || step === 'confirm') && fleetCars.length === 0) {
       setLoadingFleet(true);
       getAllFleetCarsWithChauffeurStatus()
         .then((cars) => setFleetCars(cars))
@@ -180,6 +203,13 @@ export default function BookingAppPage() {
         .finally(() => setLoadingFleet(false));
     }
   }, [step, fleetCars.length, toast]);
+
+  useEffect(() => {
+    if (step !== 'confirm') {
+      setCardComplete(false);
+      setCardError(undefined);
+    }
+  }, [step]);
 
   const baseFare = useMemo(() => {
     if (rideType === 'By-the-hour') {
@@ -261,6 +291,22 @@ export default function BookingAppPage() {
     }
   };
 
+  const validateSchedule = (): boolean => {
+    const scheduledCheck = new Date(`${rideDate}T${rideTime}:00`);
+    if (Number.isNaN(scheduledCheck.getTime()) || scheduledCheck.getTime() < Date.now() - 5 * 60 * 1000) {
+      toast.error('Please select a pickup date and time in the future');
+      return false;
+    }
+    if (rideType === 'Round trip') {
+      const returnCheck = new Date(`${returnDate}T${returnTime}:00`);
+      if (Number.isNaN(returnCheck.getTime()) || returnCheck.getTime() <= scheduledCheck.getTime()) {
+        toast.error('Return date and time must be after pickup date and time');
+        return false;
+      }
+    }
+    return true;
+  };
+
   const handleStep1Continue = () => {
     if (!canContinueStep1) return;
     if (!pickupLocation || (pickupLocation.lat === 0 && pickupLocation.lng === 0)) {
@@ -271,11 +317,7 @@ export default function BookingAppPage() {
       toast.error('Please select a valid destination from suggestions or the map');
       return;
     }
-    const scheduledCheck = new Date(`${rideDate}T${rideTime}:00`);
-    if (Number.isNaN(scheduledCheck.getTime()) || scheduledCheck.getTime() < Date.now() - 5 * 60 * 1000) {
-      toast.error('Please select a pickup date and time in the future');
-      return;
-    }
+    if (!validateSchedule()) return;
     if (rideType !== 'By-the-hour') {
       if (isAirportAddress(dropoffQuery)) {
         setAirportType('dropoff');
@@ -306,6 +348,26 @@ export default function BookingAppPage() {
             rideDate,
             rideTime,
             rideType,
+            byTheHourDuration,
+            returnDate,
+            returnTime,
+            selectedEventType,
+            customEvent,
+            airportType,
+            airportCode,
+            pickupByFlightArrival,
+            flightNumber,
+            arrivalBuffer,
+            selectedTierName: selectedTier.name,
+            selectedCar,
+            selectedTipPercent,
+            isCustomTip,
+            customTipText,
+            pickupNotes,
+            referenceCode,
+            promoCode,
+            guestName,
+            guestPhone,
             step,
           })
         );
@@ -1050,7 +1112,10 @@ export default function BookingAppPage() {
                 <button
                   type="button"
                   className="kw-primary-btn"
-                  onClick={() => setStep('experience')}
+                  onClick={() => {
+                    if (!validateSchedule()) return;
+                    setStep('experience');
+                  }}
                 >
                   Continue
                 </button>
@@ -1284,7 +1349,9 @@ export default function BookingAppPage() {
                       <div style={{ padding: '14px 18px 16px' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
                           <span style={{ fontSize: 17, fontWeight: 600 }}>{car.make} {car.model}</span>
-                          <span style={{ fontSize: 16, fontWeight: 600 }}>${tierFare.toFixed(2)}</span>
+                          <span style={{ fontSize: 16, fontWeight: 600 }}>
+                            {isBusBooking ? 'Quote on request' : `$${tierFare.toFixed(2)}`}
+                          </span>
                         </div>
                         <div style={{ fontSize: 12.5, color: 'var(--kw-text-muted)', marginTop: 4 }}>
                           {car.year} • Max {car.maxPassengers ?? selectedTier.passengers} pax{car.features ? ` • ${car.features.replace(/\n/g, ' • ')}` : ''}
@@ -1589,7 +1656,20 @@ export default function BookingAppPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setStep('book')}
+                onClick={() => {
+                  setConfirmedRideId(null);
+                  setSelectedCar(null);
+                  setPickupNotes('');
+                  setReferenceCode('');
+                  setPromoCode('');
+                  setGuestName('');
+                  setGuestPhone('');
+                  setIsCustomTip(false);
+                  setCustomTipText('');
+                  setCardComplete(false);
+                  setCardError(undefined);
+                  setStep('book');
+                }}
                 style={{
                   background: 'transparent',
                   border: '1px solid var(--kw-border)',

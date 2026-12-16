@@ -116,6 +116,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setUser(session?.user ?? null);
       if (session?.user) {
         if (event === 'SIGNED_IN' || event === 'USER_UPDATED' || event === 'INITIAL_SESSION') {
+          setLoading(true);
           window.setTimeout(() => {
             loadProfile(session.user.id, session.user.email);
             if (event === 'SIGNED_IN') {

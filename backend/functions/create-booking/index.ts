@@ -117,6 +117,7 @@ Deno.serve(async (req) => {
       fare_amount,
       tip_amount = 0,
       payment_method_id,
+      country_code = 'US',
     } = body
 
     if (
@@ -171,6 +172,7 @@ Deno.serve(async (req) => {
     const { data: fareRows } = await supabase
       .from('fare_rates')
       .select('base_fare, per_km_rate, vehicle_category')
+      .eq('country_code', country_code)
       .is('state_or_region', null)
 
     const matchedRate =
@@ -273,7 +275,7 @@ Deno.serve(async (req) => {
       txStatus = 'pending'
     }
 
-    await supabase.from('transactions').insert({
+    const { error: txErr } = await supabase.from('transactions').insert({
       ride_id: rideId,
       user_id: passengerId,
       payer_id: passengerId,
@@ -282,8 +284,11 @@ Deno.serve(async (req) => {
       status: txStatus,
       stripe_payment_intent_id: paymentIntent.id,
     })
+    if (txErr) {
+      return jsonResponse({ error: 'Failed to record booking transaction' }, 500)
+    }
 
-    await supabase.from('invoices').insert({
+    const { error: invErr } = await supabase.from('invoices').insert({
       ride_id: rideId,
       user_id: passengerId,
       invoice_number: invoiceNumber,
@@ -295,6 +300,9 @@ Deno.serve(async (req) => {
       dropoff_address,
       payment_status: txStatus === 'completed' ? 'paid' : 'pending',
     })
+    if (invErr) {
+      return jsonResponse({ error: 'Failed to create booking invoice' }, 500)
+    }
 
     // Send booking confirmation email to customer
     supabase.functions.invoke('email-notifications', {

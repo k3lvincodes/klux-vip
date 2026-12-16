@@ -140,14 +140,20 @@ async function sendPlivoSms(to: string, text: string): Promise<boolean> {
 }
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', {
-      headers: {
-        'Access-Control-Allow-Origin': resolveAllowedOrigin(req),
-        'Access-Control-Allow-Methods': 'POST',
-        'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-      },
+  const origin = resolveAllowedOrigin(req)
+  const cors = {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'POST',
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  }
+  const jsonResponse = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json', ...cors },
     })
+
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: cors })
   }
 
   try {
@@ -156,50 +162,35 @@ Deno.serve(async (req) => {
     const supabaseUrl = Deno.env.get('SUPABASE_URL')
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
     if (!token || !supabaseUrl || !supabaseServiceKey) {
-      return new Response(
-        JSON.stringify({ error: 'Authentication required' }),
-        { status: 401, headers: { 'Content-Type': 'application/json' } }
-      )
+      return jsonResponse({ error: 'Authentication required' }, 401)
     }
     if (token !== supabaseServiceKey) {
       const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2')
       const sb = createClient(supabaseUrl, supabaseServiceKey)
       const { data: authData, error: authErr } = await sb.auth.getUser(token)
       if (authErr || !authData?.user) {
-        return new Response(
-          JSON.stringify({ error: 'Unauthorized' }),
-          { status: 401, headers: { 'Content-Type': 'application/json' } }
-        )
+        return jsonResponse({ error: 'Unauthorized' }, 401)
       }
     }
 
     const { type, to, data } = await req.json() as SmsRequest
 
     if (!type || !to) {
-      return new Response(
-        JSON.stringify({ error: 'Missing required fields: type, to' }),
-        { status: 400, headers: { 'Content-Type': 'application/json' } }
-      )
+      return jsonResponse({ error: 'Missing required fields: type, to' }, 400)
     }
 
     if (!validateE164(to)) {
-      return new Response(
-        JSON.stringify({ error: 'Invalid phone number format. Must be E.164 (e.g., +14155552671)' }),
-        { status: 400, headers: { 'Content-Type': 'application/json' } }
-      )
+      return jsonResponse({ error: 'Invalid phone number format. Must be E.164 (e.g., +14155552671)' }, 400)
     }
 
     const smsBody = buildSmsBody(type, data)
     const sent = await sendPlivoSms(to, smsBody)
 
-    return new Response(
-      JSON.stringify({ success: true, sent, type, to }),
-      { headers: { 'Content-Type': 'application/json' } }
-    )
+    return jsonResponse({ success: true, sent, type, to })
   } catch (error) {
-    return new Response(
-      JSON.stringify({ error: 'SMS notification failed', details: error instanceof Error ? error.message : String(error) }),
-      { status: 500, headers: { 'Content-Type': 'application/json' } }
+    return jsonResponse(
+      { error: 'SMS notification failed', details: error instanceof Error ? error.message : String(error) },
+      500
     )
   }
 })

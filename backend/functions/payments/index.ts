@@ -84,8 +84,19 @@ Deno.serve(async (req) => {
           .eq('id', callerId)
           .maybeSingle()
 
-        if (callerProfile?.stripe_customer_id && callerProfile.stripe_customer_id !== customer_id) {
-          return jsonResponse({ error: 'Invalid customer_id' }, 403)
+        if (callerProfile?.stripe_customer_id) {
+          if (callerProfile.stripe_customer_id !== customer_id) {
+            return jsonResponse({ error: 'Invalid customer_id' }, 403)
+          }
+        } else {
+          const customer = await stripe.customers.retrieve(customer_id)
+          if (
+            !customer ||
+            ('deleted' in customer && customer.deleted) ||
+            (customer.metadata?.user_id !== callerId && customer.metadata?.supabase_user_id !== callerId)
+          ) {
+            return jsonResponse({ error: 'Invalid customer_id' }, 403)
+          }
         }
 
         const [paymentMethod, setupIntent] = await Promise.all([
@@ -99,13 +110,16 @@ Deno.serve(async (req) => {
 
         const last4 = paymentMethod?.card?.last4 ?? payment_method_id.slice(-4)
 
-        await supabase.from('payment_methods').insert({
+        const { error: pmInsertErr } = await supabase.from('payment_methods').insert({
           user_id,
           provider_token: payment_method_id,
           stripe_pm_id: payment_method_id,
           type: 'card',
           last4,
         })
+        if (pmInsertErr) {
+          return jsonResponse({ error: 'Failed to save payment method' }, 500)
+        }
 
         return jsonResponse({ setup_intent: setupIntent.client_secret })
       }
@@ -179,7 +193,10 @@ Deno.serve(async (req) => {
 
         let pmId = payment_method_id
 
-        const idempotencyKey = `ride_auth_${ride_id}_${pmId ? 'card' : 'sheet'}`
+        const idempotencyKey =
+          typeof data.idempotency_key === 'string' && data.idempotency_key.trim().length > 0
+            ? data.idempotency_key.trim()
+            : `ride_auth_${ride_id}_${Math.round(authoritativeAmount * 100)}_${(data.currency || 'usd').toLowerCase()}_${pmId || 'sheet'}_${quote_id || 'std'}_${Math.floor(Date.now() / 30000)}`
 
         const currency = (data.currency || 'usd').toLowerCase()
 
@@ -195,7 +212,7 @@ Deno.serve(async (req) => {
           }, { idempotencyKey })
 
           if (paymentIntent.status === 'requires_action') {
-            await supabase.from('transactions').insert({
+            const { error: txErr } = await supabase.from('transactions').insert({
               ride_id,
               user_id,
               payer_id: user_id,
@@ -204,6 +221,9 @@ Deno.serve(async (req) => {
               status: 'requires_action',
               stripe_payment_intent_id: paymentIntent.id,
             })
+            if (txErr) {
+              return jsonResponse({ error: 'Failed to record payment transaction' }, 500)
+            }
 
             return jsonResponse({
               success: false,
@@ -214,7 +234,7 @@ Deno.serve(async (req) => {
           }
 
           const txStatus = paymentIntent.status === 'requires_capture' ? 'authorized' : 'pending'
-          await supabase.from('transactions').insert({
+          const { error: txErr } = await supabase.from('transactions').insert({
             ride_id,
             user_id,
             payer_id: user_id,
@@ -223,6 +243,9 @@ Deno.serve(async (req) => {
             status: txStatus,
             stripe_payment_intent_id: paymentIntent.id,
           })
+          if (txErr) {
+            return jsonResponse({ error: 'Failed to record payment transaction' }, 500)
+          }
 
           return jsonResponse({
             success: txStatus === 'authorized',
@@ -241,7 +264,7 @@ Deno.serve(async (req) => {
           metadata: { ride_id, user_id, method: data.payment_method_type || 'digital_wallet' },
         }, { idempotencyKey })
 
-        await supabase.from('transactions').insert({
+        const { error: sheetTxErr } = await supabase.from('transactions').insert({
           ride_id,
           user_id,
           payer_id: user_id,
@@ -250,6 +273,9 @@ Deno.serve(async (req) => {
           status: 'pending',
           stripe_payment_intent_id: paymentIntent.id,
         })
+        if (sheetTxErr) {
+          return jsonResponse({ error: 'Failed to record payment transaction' }, 500)
+        }
 
         return jsonResponse({
           success: true,
@@ -322,13 +348,16 @@ Deno.serve(async (req) => {
           return jsonResponse({ error: 'Authentication required' }, 401)
         }
 
-        const [{ data: ride }, { data: callerProfile }] = await Promise.all([
+        const [{ data: rideRow }, { data: reqRow }, { data: callerProfile }] = await Promise.all([
           supabase.from('rides').select('passenger_id, driver_id').eq('id', ride_id).maybeSingle(),
+          supabase.from('ride_requests').select('passenger_id, target_driver_id').eq('id', ride_id).maybeSingle(),
           supabase.from('profiles').select('is_super_admin').eq('id', callerId).maybeSingle(),
         ])
 
+        const ownerPassengerId = rideRow?.passenger_id ?? reqRow?.passenger_id
+        const ownerDriverId = rideRow?.driver_id ?? reqRow?.target_driver_id
         const isAdmin = callerProfile?.is_super_admin === true
-        if (!isAdmin && ride?.passenger_id !== callerId && ride?.driver_id !== callerId) {
+        if (!isAdmin && ownerPassengerId !== callerId && ownerDriverId !== callerId) {
           return jsonResponse({ error: 'Unauthorized' }, 403)
         }
 

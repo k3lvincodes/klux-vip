@@ -3,8 +3,10 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:kenick_vip/models/user_profile.dart';
+import 'package:kenick_vip/providers/auth_provider.dart';
 import 'package:kenick_vip/repositories/profile_repository.dart';
 import 'package:kenick_vip/theme/app_colors.dart';
+import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 class PassengerProfileScreen extends StatefulWidget {
   const PassengerProfileScreen({super.key});
@@ -112,7 +114,10 @@ class _PassengerProfileScreenState extends State<PassengerProfileScreen> {
             onPressed: () async {
               Navigator.pop(ctx);
               try {
-                await context.read<AuthProvider>().signOut();
+                await Supabase.instance.client.rpc('delete_my_account');
+                if (mounted) {
+                  await context.read<AuthProvider>().signOut();
+                }
                 if (mounted) {
                   context.go('/sign-in');
                 }

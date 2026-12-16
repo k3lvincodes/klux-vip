@@ -88,7 +88,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
         );
       } catch (_) {}
       if (!context.mounted) return;
-      router.go('/otp?email=$email&role=$role&isSignup=true');
+      router.go('/otp?email=${Uri.encodeComponent(email)}&role=${Uri.encodeComponent(role)}&isSignup=true');
     } else {
       if (mounted) {
         CustomToast.showError(context, auth.errorMessage ?? 'Sign up failed');

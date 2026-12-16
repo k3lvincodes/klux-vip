@@ -55,24 +55,27 @@ function parseTipFromNote(note?: string | null): number {
 }
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', {
-      headers: {
-        'Access-Control-Allow-Origin': resolveAllowedOrigin(req),
-        'Access-Control-Allow-Methods': 'POST',
-        'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-      },
+  const origin = resolveAllowedOrigin(req)
+  const cors = {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'POST',
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  }
+  const jsonResponse = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json', ...cors },
     })
+
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: cors })
   }
 
   try {
     const authHeader = req.headers.get('authorization')
     const token = authHeader?.replace(/^Bearer\s+/i, '').trim()
     if (!token) {
-      return new Response(
-        JSON.stringify({ error: 'Authentication required' }),
-        { status: 401, headers: { 'Content-Type': 'application/json' } }
-      )
+      return jsonResponse({ error: 'Authentication required' }, 401)
     }
 
     const isServiceRole = token === supabaseServiceKey
@@ -80,10 +83,7 @@ Deno.serve(async (req) => {
     if (!isServiceRole) {
       const { data: authData, error: authErr } = await supabase.auth.getUser(token)
       if (authErr || !authData?.user) {
-        return new Response(
-          JSON.stringify({ error: 'Unauthorized' }),
-          { status: 401, headers: { 'Content-Type': 'application/json' } }
-        )
+        return jsonResponse({ error: 'Unauthorized' }, 401)
       }
       callerId = authData.user.id
     }
@@ -92,10 +92,7 @@ Deno.serve(async (req) => {
     const rideRequestId = payload.ride_request_id || payload.record?.id
 
     if (!rideRequestId) {
-      return new Response(
-        JSON.stringify({ error: 'Missing ride_request_id' }),
-        { status: 400, headers: { 'Content-Type': 'application/json' } }
-      )
+      return jsonResponse({ error: 'Missing ride_request_id' }, 400)
     }
 
     if (!isServiceRole && callerId) {
@@ -104,10 +101,7 @@ Deno.serve(async (req) => {
         supabase.from('profiles').select('is_super_admin').eq('id', callerId).maybeSingle(),
       ])
       if (reqRow && reqRow.passenger_id !== callerId && callerProfile?.is_super_admin !== true) {
-        return new Response(
-          JSON.stringify({ error: 'Forbidden' }),
-          { status: 403, headers: { 'Content-Type': 'application/json' } }
-        )
+        return jsonResponse({ error: 'Forbidden' }, 403)
       }
     }
 
@@ -126,10 +120,7 @@ Deno.serve(async (req) => {
     }
 
     if (!claimedRequest) {
-      return new Response(
-        JSON.stringify({ success: true, skipped: true, reason: 'Already sent or request not found' }),
-        { headers: { 'Content-Type': 'application/json' } }
-      )
+      return jsonResponse({ success: true, skipped: true, reason: 'Already sent or request not found' })
     }
 
     const passengerId = claimedRequest.passenger_id as string
@@ -237,22 +228,19 @@ Deno.serve(async (req) => {
         .eq('id', rideRequestId)
     }
 
-    return new Response(
-      JSON.stringify({
-        success: true,
-        ride_request_id: rideRequestId,
-        booking_confirmation: bookingCode,
-        results,
-      }),
-      { headers: { 'Content-Type': 'application/json' } }
-    )
+    return jsonResponse({
+      success: true,
+      ride_request_id: rideRequestId,
+      booking_confirmation: bookingCode,
+      results,
+    })
   } catch (error) {
-    return new Response(
-      JSON.stringify({
+    return jsonResponse(
+      {
         error: 'Booking confirmation failed',
         details: error instanceof Error ? error.message : String(error),
-      }),
-      { status: 500, headers: { 'Content-Type': 'application/json' } }
+      },
+      500
     )
   }
 })

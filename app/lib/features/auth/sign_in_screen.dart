@@ -83,7 +83,7 @@ class _SignInScreenState extends State<SignInScreen> {
         await DeviceBiometricsService.refreshSession(userId);
 
         const storage = FlutterSecureStorage();
-        final refreshToken = await storage.read(key: 'bio_refresh_token');
+        final refreshToken = await storage.read(key: 'bio_session');
         if (refreshToken != null) {
           try {
             await Supabase.instance.client.auth.setSession(refreshToken);

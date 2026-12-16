@@ -33,7 +33,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
     if (success && mounted) {
       CustomToast.showSuccess(context, 'OTP sent to $email');
-      context.push('/otp?isPasswordReset=true&email=$email');
+      context.push('/otp?isPasswordReset=true&email=${Uri.encodeComponent(email)}');
     } else if (mounted) {
       CustomToast.showError(context, auth.errorMessage ?? 'Failed to send OTP. Ensure the email is registered.');
     }

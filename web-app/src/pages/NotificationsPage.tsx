@@ -7,12 +7,18 @@ import { useToast } from '../context/ToastContext';
 
 export default function NotificationsPage() {
   const navigate = useNavigate();
-  const { user, profile, refreshProfile } = useAuth();
+  const { user, profile, loading: authLoading, refreshProfile } = useAuth();
   const toast = useToast();
 
   const [pushRideStatus, setPushRideStatus] = useState(false);
   const [pushPersonalized, setPushPersonalized] = useState(true);
   const [smsRideStatus, setSmsRideStatus] = useState(true);
+
+  useEffect(() => {
+    if (!authLoading && !user) {
+      navigate('/auth', { replace: true });
+    }
+  }, [authLoading, user, navigate]);
 
   useEffect(() => {
     if (profile) {
@@ -24,15 +30,21 @@ export default function NotificationsPage() {
 
   const updatePref = async (
     column: 'push_ride_status_enabled' | 'push_personalized_enabled' | 'sms_notifications_enabled',
-    val: boolean
+    val: boolean,
+    revert: () => void
   ) => {
-    if (!user) return;
+    if (!user) {
+      revert();
+      navigate('/auth');
+      return;
+    }
     const { error } = await supabase
       .from('profiles')
       .update({ [column]: val })
       .eq('id', user.id);
 
     if (error) {
+      revert();
       toast.error('Failed to update notification setting');
       return;
     }
@@ -69,8 +81,9 @@ export default function NotificationsPage() {
             title="Ride status, rate the ride"
             checked={pushRideStatus}
             onChange={(val) => {
+              const prev = pushRideStatus;
               setPushRideStatus(val);
-              updatePref('push_ride_status_enabled', val);
+              updatePref('push_ride_status_enabled', val, () => setPushRideStatus(prev));
             }}
           />
           <div style={{ height: 1, background: 'var(--kw-border-subtle)' }} />
@@ -78,8 +91,9 @@ export default function NotificationsPage() {
             title="Personalized updates and offers, curated travel tips, feedback requests"
             checked={pushPersonalized}
             onChange={(val) => {
+              const prev = pushPersonalized;
               setPushPersonalized(val);
-              updatePref('push_personalized_enabled', val);
+              updatePref('push_personalized_enabled', val, () => setPushPersonalized(prev));
             }}
           />
         </div>
@@ -92,8 +106,9 @@ export default function NotificationsPage() {
             title="Ride status"
             checked={smsRideStatus}
             onChange={(val) => {
+              const prev = smsRideStatus;
               setSmsRideStatus(val);
-              updatePref('sms_notifications_enabled', val);
+              updatePref('sms_notifications_enabled', val, () => setSmsRideStatus(prev));
             }}
           />
         </div>

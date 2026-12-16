@@ -227,22 +227,6 @@ export default function DocumentsPage() {
           }
         }
 
-        // 3. Fallback direct Didit API call with x-api-key
-        if (!payload) {
-          try {
-            const directRes = await fetch(`https://verification.didit.me/v3/session/${sid}/decision/`, {
-              headers: {
-                'x-api-key': 'Ljgu4XQ0a_Ux3yMkPi6nLSGijRHOuUmTeBXyzPVVsjA',
-              },
-            });
-            if (directRes.ok) {
-              payload = await directRes.json();
-            }
-          } catch {
-            // Direct call failed
-          }
-        }
-
         if (payload && (payload.id_verifications || payload.session_id || payload.session || payload.status)) {
           const session = payload.session || payload;
           setDiditData(session);
@@ -326,6 +310,12 @@ export default function DocumentsPage() {
   const handleReject = (docId: string) => {
     setRejectDocId(docId);
     setRejectReason('');
+    if (!previewDoc || previewDoc.id !== docId) {
+      const target = groups.flatMap((g) => g.docs).find((d) => d.id === docId);
+      if (target) {
+        openDocPreview(target);
+      }
+    }
   };
 
   const confirmReject = async () => {
