@@ -55,13 +55,25 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const loadProfile = useCallback(async (userId: string, fallbackEmail?: string) => {
     try {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('profiles')
         .select(
           'id, email, first_name, last_name, phone_number, role, is_affiliate, verification_status, sms_notifications_enabled, push_ride_status_enabled, push_personalized_enabled'
         )
         .eq('id', userId)
         .maybeSingle();
+
+      if (error) {
+        const fallback = await supabase
+          .from('profiles')
+          .select(
+            'id, email, first_name, last_name, phone_number, role, verification_status, sms_notifications_enabled, push_ride_status_enabled, push_personalized_enabled'
+          )
+          .eq('id', userId)
+          .maybeSingle();
+        data = fallback.data ? { ...fallback.data, is_affiliate: false } : null;
+        error = fallback.error;
+      }
 
       if (error) {
         console.error('Failed to load profile:', error.message);

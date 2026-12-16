@@ -495,7 +495,10 @@ export default function BookingAppPage() {
       : 'Reservation confirmed';
 
   const fullName = [profile?.first_name, profile?.last_name].filter(Boolean).join(' ').trim();
-  const metaName = [user?.user_metadata?.first_name, user?.user_metadata?.last_name].filter(Boolean).join(' ').trim();
+  const metaName = (
+    [user?.user_metadata?.first_name, user?.user_metadata?.last_name].filter(Boolean).join(' ').trim() ||
+    String(user?.user_metadata?.full_name || user?.user_metadata?.name || '').trim()
+  );
   const displayName = fullName || metaName || user?.email?.split('@')[0] || 'Account';
   const accountEmail = profile?.email || user?.email || '';
 
