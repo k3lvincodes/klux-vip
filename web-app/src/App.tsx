@@ -4,6 +4,7 @@ import BookingAppPage from './pages/BookingAppPage';
 import AuthPage from './pages/AuthPage';
 import MyRidesPage from './pages/MyRidesPage';
 import NotificationsPage from './pages/NotificationsPage';
+import DriverHomePage from './pages/DriverHomePage';
 import './styles/webapp.css';
 
 function App() {
@@ -15,6 +16,7 @@ function App() {
         <Route path="/auth" element={<AuthPage />} />
         <Route path="/rides" element={<MyRidesPage />} />
         <Route path="/notifications" element={<NotificationsPage />} />
+        <Route path="/driver" element={<DriverHomePage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </ErrorBoundary>

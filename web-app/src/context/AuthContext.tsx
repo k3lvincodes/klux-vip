@@ -8,6 +8,9 @@ export interface UserProfile {
   first_name: string | null;
   last_name: string | null;
   phone: string | null;
+  role: 'client' | 'chauffeur' | null;
+  is_affiliate: boolean;
+  verification_status: string | null;
   sms_notifications_enabled: boolean;
   push_ride_status_enabled: boolean;
   push_personalized_enabled: boolean;
@@ -55,7 +58,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       const { data, error } = await supabase
         .from('profiles')
         .select(
-          'id, email, first_name, last_name, phone_number, sms_notifications_enabled, push_ride_status_enabled, push_personalized_enabled'
+          'id, email, first_name, last_name, phone_number, role, is_affiliate, verification_status, sms_notifications_enabled, push_ride_status_enabled, push_personalized_enabled'
         )
         .eq('id', userId)
         .maybeSingle();
@@ -72,6 +75,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           first_name: data.first_name ?? null,
           last_name: data.last_name ?? null,
           phone: data.phone_number ?? null,
+          role: (data.role as 'client' | 'chauffeur' | null) ?? null,
+          is_affiliate: Boolean(data.is_affiliate),
+          verification_status: data.verification_status ?? null,
           sms_notifications_enabled: data.sms_notifications_enabled ?? true,
           push_ride_status_enabled: data.push_ride_status_enabled ?? false,
           push_personalized_enabled: data.push_personalized_enabled ?? true,

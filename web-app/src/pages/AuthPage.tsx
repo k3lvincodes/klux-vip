@@ -52,7 +52,22 @@ export default function AuthPage() {
           setErrorMsg(error);
         } else {
           toast.success('Welcome back to Kenick VIP');
-          navigate(from, { replace: true });
+          const { data: authData } = await supabase.auth.getUser();
+          const metaRole = authData?.user?.user_metadata?.role;
+          let target = from;
+          if (metaRole === 'Chauffeur' || metaRole === 'Affiliate') {
+            target = '/driver';
+          } else if (authData?.user) {
+            const { data: prof } = await supabase
+              .from('profiles')
+              .select('role, is_affiliate')
+              .eq('id', authData.user.id)
+              .maybeSingle();
+            if (prof?.role === 'chauffeur' || prof?.is_affiliate) {
+              target = '/driver';
+            }
+          }
+          navigate(target, { replace: true });
         }
       } else if (mode === 'recovery') {
         if (password.length < 6) {

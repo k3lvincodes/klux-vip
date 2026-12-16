@@ -71,8 +71,20 @@ function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): nu
 
 export default function BookingAppPage() {
   const navigate = useNavigate();
-  const { user, profile, signOut } = useAuth();
+  const { user, profile, loading: authLoading, signOut } = useAuth();
   const toast = useToast();
+
+  useEffect(() => {
+    if (authLoading || !user) return;
+    const isDriverOrAffiliate =
+      profile?.role === 'chauffeur' ||
+      profile?.is_affiliate ||
+      user.user_metadata?.role === 'Chauffeur' ||
+      user.user_metadata?.role === 'Affiliate';
+    if (isDriverOrAffiliate) {
+      navigate('/driver', { replace: true });
+    }
+  }, [authLoading, user, profile, navigate]);
 
   // Step state
   const [step, setStep] = useState<BookingStep>('book');
