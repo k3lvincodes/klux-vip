@@ -494,7 +494,10 @@ export default function BookingAppPage() {
       ? 'Confirm reservation'
       : 'Reservation confirmed';
 
-  const displayName = profile?.first_name || user?.email?.split('@')[0] || 'Account';
+  const fullName = [profile?.first_name, profile?.last_name].filter(Boolean).join(' ').trim();
+  const metaName = [user?.user_metadata?.first_name, user?.user_metadata?.last_name].filter(Boolean).join(' ').trim();
+  const displayName = fullName || metaName || user?.email?.split('@')[0] || 'Account';
+  const accountEmail = profile?.email || user?.email || '';
 
   return (
     <div className="kw-shell">
@@ -546,12 +549,22 @@ export default function BookingAppPage() {
                     position: 'absolute',
                     right: 0,
                     top: 46,
-                    width: 210,
+                    width: 240,
                     padding: 8,
                     zIndex: 50,
                     boxShadow: '0 12px 32px rgba(0,0,0,0.6)',
                   }}
                 >
+                  <div style={{ padding: '8px 10px 10px', borderBottom: '1px solid var(--kw-border-subtle)', marginBottom: 4 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 600, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {displayName}
+                    </div>
+                    {accountEmail && (
+                      <div style={{ fontSize: 12, color: 'var(--kw-text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: 2 }}>
+                        {accountEmail}
+                      </div>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={() => { setShowAccountMenu(false); navigate('/rides'); }}
