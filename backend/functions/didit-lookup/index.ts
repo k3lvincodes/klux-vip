@@ -7,7 +7,17 @@ const diditClientId = Deno.env.get('DIDIT_CLIENT_ID')
 const diditClientSecret = Deno.env.get('DIDIT_CLIENT_SECRET')
 
 const supabase = supabaseUrl && supabaseServiceKey ? createClient(supabaseUrl, supabaseServiceKey) : null
-const allowedOrigin = Deno.env.get('ALLOWED_ORIGIN') || '*'
+const rawAllowedOrigins = (Deno.env.get('ALLOWED_ORIGIN') || '*')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean)
+
+function resolveAllowedOrigin(req: Request): string {
+  if (rawAllowedOrigins.includes('*')) return '*'
+  const reqOrigin = req.headers.get('origin')?.trim()
+  if (reqOrigin && rawAllowedOrigins.includes(reqOrigin)) return reqOrigin
+  return rawAllowedOrigins[0] || '*'
+}
 
 async function getOAuthToken(): Promise<string | null> {
   if (!diditClientId || !diditClientSecret) return null
@@ -32,6 +42,7 @@ async function getOAuthToken(): Promise<string | null> {
 }
 
 Deno.serve(async (req) => {
+  const allowedOrigin = resolveAllowedOrigin(req)
   if (req.method === 'OPTIONS') {
     return new Response('ok', {
       headers: {

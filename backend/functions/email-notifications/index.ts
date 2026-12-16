@@ -4,8 +4,17 @@ const supabaseUrl = Deno.env.get('SUPABASE_URL')
 const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
 const resendApiKey = Deno.env.get('RESEND_API_KEY')
 const fromEmail = Deno.env.get('FROM_EMAIL') || 'notifications@kenicktransportation.com'
-const allowedOrigin = Deno.env.get('ALLOWED_ORIGIN')
-if (!allowedOrigin) throw new Error('Missing ALLOWED_ORIGIN environment variable')
+const rawAllowedOrigins = (Deno.env.get('ALLOWED_ORIGIN') || '*')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean)
+
+function resolveAllowedOrigin(req: Request): string {
+  if (rawAllowedOrigins.includes('*')) return '*'
+  const reqOrigin = req.headers.get('origin')?.trim()
+  if (reqOrigin && rawAllowedOrigins.includes(reqOrigin)) return reqOrigin
+  return rawAllowedOrigins[0] || '*'
+}
 
 if (!supabaseUrl) throw new Error('Missing SUPABASE_URL environment variable')
 if (!supabaseServiceKey) throw new Error('Missing SUPABASE_SERVICE_ROLE_KEY environment variable')
@@ -331,7 +340,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', {
       headers: {
-        'Access-Control-Allow-Origin': allowedOrigin,
+        'Access-Control-Allow-Origin': resolveAllowedOrigin(req),
         'Access-Control-Allow-Methods': 'POST',
         'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
       },

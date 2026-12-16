@@ -10,21 +10,30 @@ if (!supabaseServiceKey) throw new Error('Missing SUPABASE_SERVICE_ROLE_KEY envi
 
 const supabase = createClient(supabaseUrl, supabaseServiceKey)
 const stripe = stripeSecretKey ? new Stripe(stripeSecretKey, { apiVersion: '2023-10-16' }) : null
-const allowedOrigin = Deno.env.get('ALLOWED_ORIGIN')
-if (!allowedOrigin) throw new Error('Missing ALLOWED_ORIGIN environment variable')
+const rawAllowedOrigins = (Deno.env.get('ALLOWED_ORIGIN') || '*')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean)
 
-function corsHeaders() {
+function resolveAllowedOrigin(req: Request): string {
+  if (rawAllowedOrigins.includes('*')) return '*'
+  const reqOrigin = req.headers.get('origin')?.trim()
+  if (reqOrigin && rawAllowedOrigins.includes(reqOrigin)) return reqOrigin
+  return rawAllowedOrigins[0] || '*'
+}
+
+function corsHeaders(origin: string) {
   return {
-    'Access-Control-Allow-Origin': allowedOrigin,
+    'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   }
 }
 
-function jsonResponse(body: unknown, status = 200) {
+function jsonResponseWithOrigin(body: unknown, status = 200, origin = '*') {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json', ...corsHeaders() },
+    headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) },
   })
 }
 
@@ -66,8 +75,10 @@ function calculateDistanceKm(lat1: number, lng1: number, lat2: number, lng2: num
 }
 
 Deno.serve(async (req) => {
+  const origin = resolveAllowedOrigin(req)
+  const jsonResponse = (body: unknown, status = 200) => jsonResponseWithOrigin(body, status, origin)
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders() })
+    return new Response('ok', { headers: corsHeaders(origin) })
   }
 
   if (req.method !== 'POST') {
